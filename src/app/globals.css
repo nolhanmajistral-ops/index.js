@@ -1,23 +1,70 @@
 @import "tailwindcss";
 
 /*
- * Thèmes NOLHAN OS : verre dépoli sur fond chaud, 4 ambiances (Corail par défaut, Lagune, Lavande, Nuit).
- * Les couleurs d'accent sont des propriétés enregistrées (@property) : le changement de thème s'anime.
- * Couleurs de graphique validées (dataviz) : L 0.43–0.78, chroma ≥ 0.1, contraste ≥ 3:1 sur la surface du thème.
+ * Thèmes NOLHAN OS : verre dépoli. Minuit (noir minuit #0B0B0C, blanc pur #FFFFFF, vert citron #C6F432) par défaut ;
+ * Corail, Lagune et Lavande en option. Les accents sont des propriétés enregistrées (@property) : le changement s'anime.
+ * Couleurs de graphique validées (dataviz) : bande de luminosité, chroma ≥ 0.1, contraste ≥ 3:1 sur la surface du thème.
  * Textes : contraste ≥ 4.5:1 (bone, soft, mute, gold/acc-ink, ok, warn, bad) sur la surface la plus foncée du thème.
  */
-@property --acc { syntax: "<color>"; inherits: true; initial-value: #e4513d; }
-@property --acc-2 { syntax: "<color>"; inherits: true; initial-value: #f08a6c; }
-@property --acc-ink { syntax: "<color>"; inherits: true; initial-value: #b8402f; }
-@property --chart { syntax: "<color>"; inherits: true; initial-value: #d4513f; }
-@property --bg-1 { syntax: "<color>"; inherits: true; initial-value: #f8f0eb; }
-@property --bg-2 { syntax: "<color>"; inherits: true; initial-value: #f1dfd6; }
-@property --glow-1 { syntax: "<color>"; inherits: true; initial-value: #f6b49f; }
-@property --glow-2 { syntax: "<color>"; inherits: true; initial-value: #f9d9c8; }
+@property --acc { syntax: "<color>"; inherits: true; initial-value: #c6f432; }
+@property --acc-2 { syntax: "<color>"; inherits: true; initial-value: #e2ff7d; }
+@property --acc-ink { syntax: "<color>"; inherits: true; initial-value: #c6f432; }
+@property --chart { syntax: "<color>"; inherits: true; initial-value: #7fae14; }
+@property --bg-1 { syntax: "<color>"; inherits: true; initial-value: #0b0b0c; }
+@property --bg-2 { syntax: "<color>"; inherits: true; initial-value: #121214; }
+@property --glow-1 { syntax: "<color>"; inherits: true; initial-value: rgb(198 244 50 / 0.14); }
+@property --glow-2 { syntax: "<color>"; inherits: true; initial-value: rgb(255 255 255 / 0.05); }
 
 :root,
-[data-theme="corail"] {
+[data-theme="minuit"] {
+  color-scheme: dark;
+  --acc: #c6f432;
+  --acc-2: #e2ff7d;
+  --acc-ink: #c6f432;
+  --chart: #7fae14;
+  --bg-1: #0b0b0c;
+  --bg-2: #121214;
+  --glow-1: rgb(198 244 50 / 0.14);
+  --glow-2: rgb(255 255 255 / 0.05);
+  --page: #0b0b0c;
+  --surface-1: rgb(255 255 255 / 0.08);
+  --surface-2: rgb(255 255 255 / 0.025);
+  --surface-3: rgb(255 255 255 / 0.06);
+  --surface-solid: #151517;
+  --text: #ffffff;
+  --text-soft: #d4d4d8;
+  --text-mute: #a1a1a6;
+  --line: rgb(255 255 255 / 0.08);
+  --line-2: rgb(255 255 255 / 0.15);
+  --glass-border: rgb(255 255 255 / 0.1);
+  --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 24px 50px -28px rgb(0 0 0 / 0.85);
+  --hero-text: #0b0b0c;
+  --hero-btn-text: #c6f432;
+  --ok: #8fe0a8;
+  --warn: #f2c14e;
+  --bad: #ff8a80;
+}
+
+[data-theme="corail"],
+[data-theme="lagune"],
+[data-theme="lavande"] {
   color-scheme: light;
+  --surface-1: rgb(255 255 255 / 0.74);
+  --surface-2: rgb(255 255 255 / 0.44);
+  --surface-3: rgb(255 255 255 / 0.62);
+  --surface-solid: #fbf6f3;
+  --text: #2a1d1b;
+  --text-soft: #4d3d39;
+  --text-mute: #6e5f5b;
+  --glass-border: rgb(255 255 255 / 0.72);
+  --hero-text: #ffffff;
+  --hero-btn-text: var(--acc-ink);
+  --ok: #2f7d4f;
+  --warn: #9a6512;
+  --bad: #b4233a;
+}
+
+[data-theme="corail"] {
   --acc: #e4513d;
   --acc-2: #f08a6c;
   --acc-ink: #b8402f;
@@ -27,20 +74,9 @@
   --glow-1: #f6b49f;
   --glow-2: #f9d9c8;
   --page: #f6ede7;
-  --surface-1: rgb(255 255 255 / 0.74);
-  --surface-2: rgb(255 255 255 / 0.44);
-  --surface-3: rgb(255 255 255 / 0.62);
-  --surface-solid: #fbf6f3;
-  --text: #2a1d1b;
-  --text-soft: #4d3d39;
-  --text-mute: #6e5f5b;
   --line: rgb(74 45 38 / 0.1);
   --line-2: rgb(74 45 38 / 0.18);
-  --glass-border: rgb(255 255 255 / 0.72);
   --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.65) inset, 0 22px 48px -28px rgb(120 50 35 / 0.35);
-  --ok: #2f7d4f;
-  --warn: #9a6512;
-  --bad: #b4233a;
 }
 
 [data-theme="lagune"] {
@@ -73,33 +109,6 @@
   --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.65) inset, 0 22px 48px -28px rgb(60 40 140 / 0.32);
 }
 
-[data-theme="nuit"] {
-  color-scheme: dark;
-  --acc: #e2604a;
-  --acc-2: #f08a6c;
-  --acc-ink: #f39a87;
-  --chart: #e2604a;
-  --bg-1: #141015;
-  --bg-2: #1d161b;
-  --glow-1: #4a2321;
-  --glow-2: #2a1b26;
-  --page: #141015;
-  --surface-1: rgb(255 255 255 / 0.09);
-  --surface-2: rgb(255 255 255 / 0.04);
-  --surface-3: rgb(255 255 255 / 0.07);
-  --surface-solid: #1f191d;
-  --text: #f4eeea;
-  --text-soft: #d2c6c1;
-  --text-mute: #a8948e;
-  --line: rgb(255 255 255 / 0.08);
-  --line-2: rgb(255 255 255 / 0.14);
-  --glass-border: rgb(255 255 255 / 0.1);
-  --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 24px 50px -28px rgb(0 0 0 / 0.7);
-  --ok: #7cc99a;
-  --warn: #e0b052;
-  --bad: #f07f86;
-}
-
 :root {
   transition: --acc 0.7s ease, --acc-2 0.7s ease, --acc-ink 0.7s ease, --chart 0.7s ease, --bg-1 0.7s ease, --bg-2 0.7s ease, --glow-1 0.7s ease, --glow-2 0.7s ease;
 }
@@ -121,9 +130,9 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-serif: ui-serif, "Iowan Old Style", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Instrument Serif", ui-serif, Georgia, "Times New Roman", serif;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, "Times New Roman", serif;
 }
 
 body {
@@ -141,7 +150,7 @@ body::before {
   background:
     radial-gradient(55% 45% at 12% 8%, var(--glow-1), transparent 70%),
     radial-gradient(45% 40% at 88% 14%, var(--glow-2), transparent 70%),
-    radial-gradient(60% 55% at 70% 100%, color-mix(in oklab, var(--acc) 20%, transparent), transparent 72%),
+    radial-gradient(60% 55% at 70% 100%, color-mix(in oklab, var(--acc) 12%, transparent), transparent 72%),
     linear-gradient(160deg, var(--bg-1), var(--bg-2));
 }
 
@@ -164,7 +173,7 @@ body::before {
 /* Carte héros : dégradé de la couleur d'accent, texte blanc. */
 @utility hero {
   @apply rounded-[28px] p-6 md:p-8;
-  color: #fff;
+  color: var(--hero-text);
   background:
     radial-gradient(80% 120% at 100% 0%, color-mix(in oklab, var(--acc-2) 85%, white 15%), transparent 60%),
     linear-gradient(135deg, color-mix(in oklab, var(--acc) 88%, black 12%), var(--acc) 55%, var(--acc-2));

@@ -12,7 +12,7 @@ export function applyTheme(id: ThemeId) {
 }
 
 export function useTheme(): ThemeId {
-  const [theme, setTheme] = useState<ThemeId>("corail");
+  const [theme, setTheme] = useState<ThemeId>("minuit");
   useEffect(() => {
     setTheme(parseTheme(document.documentElement.dataset.theme));
     const on = (e: Event) => setTheme(parseTheme((e as CustomEvent<string>).detail));
@@ -35,7 +35,9 @@ export function ThemeSwitcher() {
           onClick={() => applyTheme(t.id)}
           className={clsx("flex flex-col items-center gap-2 rounded-2xl border px-3 py-3 text-sm transition", current === t.id ? "border-gold/70 bg-ink-3 text-bone shadow-sm" : "border-line text-soft hover:border-line-2")}
         >
-          <span className="h-7 w-7 rounded-full border border-white/60 shadow-inner" style={{ background: t.swatch }} />
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-line-2" style={{ background: t.ground }}>
+            <span className="h-4 w-4 rounded-full" style={{ background: t.swatch }} />
+          </span>
           {t.label}
         </button>
       ))}
