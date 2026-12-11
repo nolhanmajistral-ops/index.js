@@ -1,23 +1,28 @@
+/** Menu principal (barre latérale et menu mobile), dans l'ordre d'affichage. */
 export const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
-  { href: "/contents", label: "Contenus", icon: "Clapperboard" },
-  { href: "/studio", label: "Studio", icon: "Wand2" },
-  { href: "/clients", label: "Clients", icon: "Users" },
+  { href: "/dashboard", label: "Aujourd'hui", icon: "LayoutDashboard" },
   { href: "/planning", label: "Planning", icon: "CalendarCheck" },
-  { href: "/planity", label: "Planity", icon: "Upload" },
-  { href: "/revenue", label: "CA", icon: "Wallet" },
+  { href: "/clients", label: "Clients", icon: "Users" },
+  { href: "/revenue", label: "Argent", icon: "Wallet" },
+  { href: "/contents", label: "Contenus", icon: "Clapperboard" },
   { href: "/social", label: "Réseaux", icon: "Radio" },
-  { href: "/missions", label: "Missions", icon: "Target" },
-  { href: "/analytics", label: "Analyse", icon: "LineChart" },
   { href: "/ai", label: "Coach IA", icon: "Sparkles" },
-  { href: "/goals", label: "Objectifs", icon: "Flag" },
   { href: "/settings", label: "Réglages", icon: "Settings" },
 ] as const;
 
-export const MOBILE_SHORTCUTS = [
-  { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
+/** Pages sorties du menu : toujours accessibles par leur adresse et par la recherche ⌘K. */
+export const SECONDARY_PAGES = [
   { href: "/studio", label: "Studio", icon: "Wand2" },
-  { href: "/contents/new", label: "Contenu", icon: "PlusSquare" },
+  { href: "/planity", label: "Planity", icon: "Upload" },
+  { href: "/missions", label: "Missions", icon: "Target" },
+  { href: "/analytics", label: "Analyse", icon: "LineChart" },
+  { href: "/goals", label: "Objectifs", icon: "Flag" },
+] as const;
+
+export const MOBILE_SHORTCUTS = [
+  { href: "/dashboard", label: "Aujourd'hui", icon: "LayoutDashboard" },
   { href: "/planning", label: "Planning", icon: "CalendarCheck" },
+  { href: "/clients", label: "Clients", icon: "Users" },
+  { href: "/contents/new", label: "Contenu", icon: "PlusSquare" },
   { href: "/ai", label: "Coach IA", icon: "Sparkles" },
 ] as const;

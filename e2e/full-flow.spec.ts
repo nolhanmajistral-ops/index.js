@@ -151,7 +151,7 @@ test("mobile : navigation basse et raccourcis", async ({ browser }) => {
   await onboard(page, { demo: false });
   const nav = page.getByRole("navigation", { name: "Raccourcis" });
   await expect(nav).toBeVisible();
-  for (const label of ["Dashboard", "Studio", "Contenu", "Planning", "Coach IA"]) await expect(nav.getByText(label, { exact: true })).toBeVisible();
+  for (const label of ["Aujourd'hui", "Planning", "Clients", "Contenu", "Coach IA"]) await expect(nav.getByText(label, { exact: true })).toBeVisible();
   await nav.getByText("Planning", { exact: true }).click();
   await expect(page).toHaveURL(/\/planning/);
   const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);

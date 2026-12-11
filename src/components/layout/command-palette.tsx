@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import clsx from "clsx";
-import { NAV_ITEMS } from "./nav";
+import { NAV_ITEMS, SECONDARY_PAGES } from "./nav";
 import { STUDIO_MODES } from "@/ai/studio/modes";
 import { THEMES } from "@/lib/theme";
 import { applyTheme } from "./theme-switcher";
@@ -25,7 +25,7 @@ export function CommandPalette() {
   const go = useCallback((href: string) => { setOpen(false); startNavigation(href); router.push(href); }, [router]);
 
   const items = useMemo<Item[]>(() => [
-    ...NAV_ITEMS.map((n) => ({ id: `nav:${n.href}`, group: "Pages", label: n.label, run: () => go(n.href) })),
+    ...[...NAV_ITEMS, ...SECONDARY_PAGES].map((n) => ({ id: `nav:${n.href}`, group: "Pages", label: n.label, run: () => go(n.href) })),
     { id: "a:rdv", group: "Actions", label: "Nouveau rendez-vous", hint: "Planning", run: () => go("/planning") },
     { id: "a:client", group: "Actions", label: "Ajouter un client", run: () => go("/clients/new") },
     { id: "a:contenu", group: "Actions", label: "Ajouter un contenu publié", run: () => go("/contents/new") },

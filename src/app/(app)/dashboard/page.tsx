@@ -1,26 +1,23 @@
 import Link from "next/link";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { getNextMove } from "@/ai/recommendations/service";
-import { listAuditLogs } from "@/repositories/audit";
 import { getProfile } from "@/repositories/profile";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { Stat } from "@/components/ui/stat";
 import { ConnectionBadge, Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty";
 import { NextMoveCard } from "@/components/domain/next-move";
-import { GoalProgressList } from "@/components/domain/goal-progress";
 import { DemoBanner } from "@/components/domain/demo-banner";
 import { Chart } from "@/components/charts";
 import { formatCHF, formatNumber, formatPercent } from "@/lib/money";
 import { CONTENT_TYPE_LABEL, GOAL_LABEL } from "@/lib/labels";
-import { formatDateTimeFr, formatDateFr, shortDayLabel } from "@/lib/dates";
-import { ACTIVITY_LABEL } from "@/lib/activity";
+import { formatDateFr, shortDayLabel } from "@/lib/dates";
 
-export const metadata = { title: "Dashboard" };
+export const metadata = { title: "Aujourd'hui" };
 
 export default async function DashboardPage() {
   const user = await requireOnboardedUser();
-  const [{ snapshot: s, nba, recommendation }, logs, profile] = await Promise.all([getNextMove(user.id), listAuditLogs(user.id, 8), getProfile(user.id)]);
+  const [{ snapshot: s, nba, recommendation }, profile] = await Promise.all([getNextMove(user.id), getProfile(user.id)]);
   const firstName = (profile?.displayName ?? user.name).split(" ")[0];
   const weekLabel = (d: Date) => shortDayLabel(d);
   // Anneau de la carte d'accueil : l'objectif principal (CA du mois en priorité), seulement s'il est mesurable.
@@ -45,11 +42,6 @@ export default async function DashboardPage() {
         <Link href="/studio?mode=stories" className="btn-ghost px-3 py-1.5 text-xs">Stories du jour</Link>
         {s.clients.overdue.length ? <Link href="/clients" className="btn-ghost px-3 py-1.5 text-xs">Relancer {s.clients.overdue.length} client{s.clients.overdue.length > 1 ? "s" : ""}</Link> : null}
       </div>
-      {nba.alternatives.length ? (
-        <p className="mt-3 text-xs text-mute">
-          Ensuite : {nba.alternatives.map((a) => a.title).join(" · ")} — <Link href="/missions" className="text-gold">voir les missions du jour</Link>
-        </p>
-      ) : null}
 
       <SectionTitle>Business</SectionTitle>
       <div className="grid gap-3 md:grid-cols-[1fr_1.4fr]">
@@ -96,8 +88,8 @@ export default async function DashboardPage() {
       </div>
 
       <SectionTitle>Contenu</SectionTitle>
-      <div className="grid gap-3 md:grid-cols-3">
-        <Card className="grid grid-cols-2 gap-4 md:col-span-1">
+      <div className="grid gap-3 md:grid-cols-2">
+        <Card className="grid grid-cols-2 gap-4">
           <Stat label="Publiés semaine" value={s.content.publishedWeek} hint={`${s.content.publishedPrevWeek} sem. préc.`} />
           <Stat label="Publiés mois" value={s.content.publishedMonth} />
           <Stat label="En préparation" value={s.content.pipeline} />
@@ -112,17 +104,6 @@ export default async function DashboardPage() {
             </Link>
           ) : (
             <p className="mt-2 text-sm text-mute">Données insuffisantes (au moins 3 contenus publiés avec métriques).</p>
-          )}
-        </Card>
-        <Card>
-          <div className="label">Meilleur format</div>
-          {s.content.bestFormat ? (
-            <>
-              <div className="mt-2 font-display text-xl">{CONTENT_TYPE_LABEL[s.content.bestFormat.type]}</div>
-              <div className="mt-1 text-xs text-mute">score moyen {Math.round(s.content.bestFormat.avgOverall ?? 0)}/100 sur {s.content.bestFormat.count} contenus · {s.content.bestFormat.clients} client(s) attribué(s)</div>
-            </>
-          ) : (
-            <p className="mt-2 text-sm text-mute">Données insuffisantes (2 contenus mesurés par format minimum).</p>
           )}
         </Card>
       </div>
@@ -154,25 +135,6 @@ export default async function DashboardPage() {
             <Stat label="Récurrence" value={formatPercent(s.clients.month.recurrenceRate)} hint="ce mois" />
             <Stat label="À relancer" value={formatNumber(s.clients.overdue.length)} hint="clients en retard" />
           </div>
-        )}
-      </Card>
-
-      <SectionTitle action={<Link href="/goals" className="text-xs text-gold">Gérer</Link>}>Objectifs</SectionTitle>
-      <Card>{s.goals.length ? <GoalProgressList goals={s.goals} /> : <EmptyState title="Aucun objectif" href="/goals" cta="Définir un objectif" />}</Card>
-
-      <SectionTitle>Activité récente</SectionTitle>
-      <Card>
-        {logs.length ? (
-          <ul className="divide-y divide-line text-sm">
-            {logs.map((l) => (
-              <li key={l.id} className="flex items-center justify-between gap-3 py-2">
-                <span>{ACTIVITY_LABEL[l.action] ?? l.action}</span>
-                <span className="text-xs text-mute">{formatDateTimeFr(l.createdAt)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-mute">Aucune activité.</p>
         )}
         {s.dataQuality.pendingMatchReviews ? (
           <p className="mt-3 text-xs">
