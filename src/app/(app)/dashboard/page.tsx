@@ -12,7 +12,7 @@ import { GoalProgressList } from "@/components/domain/goal-progress";
 import { DemoBanner } from "@/components/domain/demo-banner";
 import { Chart } from "@/components/charts";
 import { formatCHF, formatNumber, formatPercent } from "@/lib/money";
-import { CONTENT_TYPE_LABEL } from "@/lib/labels";
+import { CONTENT_TYPE_LABEL, GOAL_LABEL } from "@/lib/labels";
 import { formatDateTimeFr, formatDateFr, shortDayLabel } from "@/lib/dates";
 import { ACTIVITY_LABEL } from "@/lib/activity";
 
@@ -23,16 +23,23 @@ export default async function DashboardPage() {
   const [{ snapshot: s, nba, recommendation }, logs, profile] = await Promise.all([getNextMove(user.id), listAuditLogs(user.id, 8), getProfile(user.id)]);
   const firstName = (profile?.displayName ?? user.name).split(" ")[0];
   const weekLabel = (d: Date) => shortDayLabel(d);
+  // Anneau de la carte d'accueil : l'objectif principal (CA du mois en priorité), seulement s'il est mesurable.
+  const mainGoal = s.goals.find((g) => g.metric === "REVENUE_MONTH" && g.actual !== null) ?? s.goals.find((g) => g.actual !== null && g.progress !== null);
+  const goalUnit = mainGoal ? GOAL_LABEL[mainGoal.metric]?.unit : undefined;
+  const fmtGoal = (v: number) => (goalUnit === "chf" ? formatCHF(v) : formatNumber(v));
+  const ring = mainGoal && mainGoal.actual !== null && mainGoal.progress !== null
+    ? { progress: mainGoal.progress, label: "objectif", detail: `${GOAL_LABEL[mainGoal.metric]?.label ?? "Objectif"} : ${fmtGoal(mainGoal.actual)} sur ${fmtGoal(mainGoal.target)}` }
+    : null;
   const growthIg = s.social.instagram;
   const growthTt = s.social.tiktok;
 
   return (
     <div>
-      <h1 className="font-display text-4xl tracking-tight md:text-5xl">Bonjour {firstName}.</h1>
+      <h1 className="font-display text-5xl leading-none tracking-tight md:text-6xl">Bonjour <em className="text-gold">{firstName}.</em></h1>
       <p className="mt-2 mb-8 text-sm text-mute">{new Intl.DateTimeFormat("fr-CH", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Zurich" }).format(s.now)} · Lausanne</p>
       {s.dataQuality.demoData ? <DemoBanner /> : null}
 
-      <NextMoveCard move={nba.primary} recommendationId={recommendation?.id} status={recommendation?.status} />
+      <NextMoveCard move={nba.primary} recommendationId={recommendation?.id} status={recommendation?.status} ring={ring} />
       <div className="mt-3 flex flex-wrap gap-2">
         <Link href={`/ai?q=${encodeURIComponent("Fais-moi mon brief du jour")}`} className="btn-ghost px-3 py-1.5 text-xs">Brief du jour avec le coach</Link>
         <Link href="/studio?mode=stories" className="btn-ghost px-3 py-1.5 text-xs">Stories du jour</Link>

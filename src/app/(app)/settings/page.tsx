@@ -13,6 +13,7 @@ import { formatDateTimeFr } from "@/lib/dates";
 import { ACTIVITY_LABEL } from "@/lib/activity";
 import { DeleteAccountForm, DemoForms, ProfileForm, RetentionForm, ServiceForm, WeightsForm } from "./forms";
 import { toggleServiceAction } from "./actions";
+import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 
 export const metadata = { title: "Réglages" };
 
@@ -24,6 +25,12 @@ export default async function SettingsPage() {
   return (
     <div>
       <PageHeader title="Réglages" subtitle={user.email} />
+      <SectionTitle id="apparence">Apparence</SectionTitle>
+      <Card className="space-y-3">
+        <p className="text-sm text-mute">Choisis l&apos;ambiance de NOLHAN OS. Le changement est immédiat et mémorisé sur cet appareil.</p>
+        <ThemeSwitcher />
+      </Card>
+
       <SectionTitle>Profil</SectionTitle>
       <Card>{profile ? <ProfileForm p={profile} /> : null}</Card>
 

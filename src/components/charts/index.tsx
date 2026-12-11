@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { Point } from "./charts";
+import { formatSwiss } from "@/lib/money";
 
 /** Chargement différé des graphiques (Recharts) : n'alourdit pas le premier rendu. */
 const Placeholder = () => <div className="h-[200px] animate-pulse rounded-xl bg-ink-3/50" />;
@@ -9,7 +10,7 @@ const LazyBar = dynamic(() => import("./charts").then((m) => m.BarSeries), { ssr
 const LazyLine = dynamic(() => import("./charts").then((m) => m.LineSeries), { ssr: false, loading: Placeholder });
 
 type Unit = "chf" | "count";
-const formatter = (unit: Unit) => (v: number) => (unit === "chf" ? `${new Intl.NumberFormat("fr-CH").format(Math.round(v))} CHF` : new Intl.NumberFormat("fr-CH").format(Math.round(v)));
+const formatter = (unit: Unit) => (v: number) => (unit === "chf" ? `${formatSwiss(Math.round(v))} CHF` : formatSwiss(Math.round(v)));
 
 /** Graphique + table de données accessible (le graphique n'est jamais la seule source de l'information). */
 export function Chart({ kind, title, data, unit = "count", height }: { kind: "bar" | "line"; title: string; data: Point[]; unit?: Unit; height?: number }) {
