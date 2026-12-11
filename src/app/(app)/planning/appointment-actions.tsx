@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import clsx from "clsx";
 import { deleteAppointmentAction, statusAction } from "./actions";
 
@@ -12,8 +12,14 @@ const BUTTONS = [
 
 export function AppointmentActions({ id, status }: { id: string; status: string }) {
   const [pending, start] = useTransition();
+  const [confirming, setConfirming] = useState(false);
   return (
-    <div className="mt-1.5 flex flex-wrap gap-1">
+    <div
+      className="mt-1.5 flex flex-wrap gap-1"
+      onKeyDown={(e) => {
+        if (confirming && e.key === "Escape") setConfirming(false);
+      }}
+    >
       {BUTTONS.map((b) => (
         <button
           key={b.s}
@@ -26,17 +32,36 @@ export function AppointmentActions({ id, status }: { id: string; status: string 
           {b.label}
         </button>
       ))}
-      <button
-        title="Supprimer"
-        aria-label="Supprimer"
-        disabled={pending}
-        onClick={() => {
-          if (confirm("Supprimer ce rendez-vous ?")) start(() => deleteAppointmentAction(id));
-        }}
-        className="rounded-md px-1.5 py-0.5 text-[10px] text-mute hover:text-bad"
-      >
-        ✕
-      </button>
+      {confirming ? (
+        <span role="group" aria-label="Confirmer la suppression" className="flex items-center gap-1 text-[10px]">
+          <span className="text-bone">Supprimer ?</span>
+          <button
+            disabled={pending}
+            onClick={() => start(() => deleteAppointmentAction(id))}
+            className="rounded-md border border-bad/60 px-1.5 py-0.5 text-bad transition hover:bg-bad/10"
+          >
+            Oui
+          </button>
+          <button
+            autoFocus
+            disabled={pending}
+            onClick={() => setConfirming(false)}
+            className="rounded-md border border-line-2 px-1.5 py-0.5 text-mute transition hover:text-bone"
+          >
+            Non
+          </button>
+        </span>
+      ) : (
+        <button
+          title="Supprimer"
+          aria-label="Supprimer"
+          disabled={pending}
+          onClick={() => setConfirming(true)}
+          className="rounded-md px-1.5 py-0.5 text-[10px] text-mute hover:text-bad"
+        >
+          ✕
+        </button>
+      )}
     </div>
   );
 }
