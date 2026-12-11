@@ -29,9 +29,10 @@ export function CommandPalette() {
     { id: "a:rdv", group: "Actions", label: "Nouveau rendez-vous", hint: "Planning", run: () => go("/planning") },
     { id: "a:client", group: "Actions", label: "Ajouter un client", run: () => go("/clients/new") },
     { id: "a:contenu", group: "Actions", label: "Ajouter un contenu publié", run: () => go("/contents/new") },
+    { id: "a:abonnes", group: "Actions", label: "Saisir mes abonnés Instagram / TikTok", run: () => go("/contents/reseaux") },
     { id: "a:brief", group: "Actions", label: "Brief du jour avec le coach", run: () => go(`/ai?q=${encodeURIComponent("Fais-moi mon brief du jour")}`) },
     { id: "a:relance", group: "Actions", label: "Relancer mes clients", hint: "WhatsApp", run: () => go("/clients") },
-    ...STUDIO_MODES.map((m) => ({ id: `studio:${m.id}`, group: "Studio", label: m.label, hint: "Studio", run: () => go(`/studio?mode=${m.id}`) })),
+    ...STUDIO_MODES.map((m) => ({ id: `studio:${m.id}`, group: "Studio", label: m.label, hint: "Studio IA", run: () => go(`/contents/studio?mode=${m.id}`) })),
     ...THEMES.map((t) => ({ id: `theme:${t.id}`, group: "Thème", label: `Thème ${t.label}`, run: () => { applyTheme(t.id); setOpen(false); } })),
   ], [go]);
 

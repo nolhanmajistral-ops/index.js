@@ -17,7 +17,7 @@ export function SnapshotForm({ now }: { now: string }) {
       <Field label="Likes" name="s-likes"><TextInput id="s-likes" name="likes" type="number" min={0} /></Field>
       <Field label="Commentaires" name="s-comments"><TextInput id="s-comments" name="comments" type="number" min={0} /></Field>
       <Field label="Partages" name="s-shares"><TextInput id="s-shares" name="shares" type="number" min={0} /></Field>
-      <div className="flex items-end sm:col-span-2"><SubmitButton pendingText="…">Ajouter le snapshot</SubmitButton></div>
+      <div className="flex items-end sm:col-span-2"><SubmitButton pendingText="…">Ajouter le relevé</SubmitButton></div>
       <div className="sm:col-span-3"><FormMessage state={state} /></div>
     </form>
   );

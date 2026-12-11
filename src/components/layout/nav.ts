@@ -4,15 +4,16 @@ export const NAV_ITEMS = [
   { href: "/planning", label: "Planning", icon: "CalendarCheck" },
   { href: "/clients", label: "Clients", icon: "Users" },
   { href: "/revenue", label: "Argent", icon: "Wallet" },
-  { href: "/contents", label: "Contenus", icon: "Clapperboard" },
-  { href: "/social", label: "Réseaux", icon: "Radio" },
+  { href: "/contents", label: "Contenu", icon: "Clapperboard" },
   { href: "/ai", label: "Coach IA", icon: "Sparkles" },
   { href: "/settings", label: "Réglages", icon: "Settings" },
 ] as const;
 
 /** Pages sorties du menu : toujours accessibles par leur adresse et par la recherche ⌘K. */
 export const SECONDARY_PAGES = [
-  { href: "/studio", label: "Studio", icon: "Wand2" },
+  { href: "/contents/ideas", label: "Idées de contenu", icon: "Clapperboard" },
+  { href: "/contents/studio", label: "Studio IA", icon: "Wand2" },
+  { href: "/contents/reseaux", label: "Réseaux (abonnés)", icon: "Radio" },
   { href: "/planity", label: "Planity", icon: "Upload" },
   { href: "/missions", label: "Missions", icon: "Target" },
   { href: "/analytics", label: "Analyse", icon: "LineChart" },

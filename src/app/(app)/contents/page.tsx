@@ -13,8 +13,9 @@ import { CONTENT_STATUS_LABEL, CONTENT_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/
 import { contentStatuses, contentTypes, platforms } from "@/lib/validation/schemas";
 import { formatNumber } from "@/lib/money";
 import { formatDateFr, periodOf, addUnits, localDateKey, startOf } from "@/lib/dates";
+import { ContentTabs } from "./tabs";
 
-export const metadata = { title: "Contenus" };
+export const metadata = { title: "Contenu" };
 
 type SP = Record<string, string | undefined>;
 const pickEnum = <T extends string>(v: string | undefined, values: readonly T[]) => (v && (values as readonly string[]).includes(v) ? (v as T) : undefined);
@@ -34,16 +35,21 @@ export default async function ContentsPage({ searchParams }: { searchParams: Pro
   };
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? new Date(`${sp.month}-15T12:00:00Z`) : new Date();
   const monthPeriod = periodOf("month", month);
-  const [list, { snapshot }] = await Promise.all([
+  const weekOffset = Math.max(-52, Math.min(52, Math.trunc(Number(sp.wk) || 0)));
+  const weekPeriod = periodOf("week", addUnits("week", new Date(), weekOffset));
+  const [list, { snapshot }, weekList] = await Promise.all([
     listContents(user.id, view === "calendar" ? { ...filters, from: monthPeriod.start, to: monthPeriod.end, pageSize: 100, page: 1 } : filters.sort === "views" ? { ...filters, pageSize: 100, page: 1 } : { ...filters, pageSize: 30 }),
     getAnalytics(user.id),
+    listContents(user.id, { from: weekPeriod.start, to: weekPeriod.end, pageSize: 100, page: 1, sort: "planned" }),
   ]);
   const items = filters.sort === "views" ? [...list.items].sort((a, b) => (b.latest?.views ?? -1) - (a.latest?.views ?? -1)) : list.items;
   const qs = (extra: SP) => new URLSearchParams(Object.entries({ ...sp, ...extra }).filter(([, v]) => v !== undefined && v !== "") as [string, string][]).toString();
 
   return (
     <div>
-      <PageHeader title="Contenus" subtitle="Idées, tournages, publications et performances." action={<Link href="/contents/new" className="btn-primary">Ajouter un contenu</Link>} />
+      <PageHeader title="Contenu" subtitle="Publications, idées, Studio IA et réseaux au même endroit." action={<Link href="/contents/new" className="btn-primary">Ajouter un contenu</Link>} />
+      <ContentTabs active="publications" />
+      <WeekPlan start={weekPeriod.start} offset={weekOffset} items={weekList.items} sp={sp} />
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card><Stat label="Publiés cette semaine" value={snapshot.content.publishedWeek} /></Card>
         <Card><Stat label="Publiés ce mois" value={snapshot.content.publishedMonth} /></Card>
@@ -142,6 +148,68 @@ function Calendar({ month, items, sp }: { month: Date; items: { id: string; titl
           );
         })}
       </div>
+    </Card>
+  );
+}
+
+const DAY_NAMES = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+const BEST_SLOT = { dayIndex: 1, label: "mardi 18h–18h30" };
+
+/** Calendrier simple de la semaine : contenus prévus ou publiés, jour par jour. */
+function WeekPlan({ start, offset, items, sp }: { start: Date; offset: number; items: { id: string; title: string; status: string; platform: string; publishedAt: Date | null; plannedAt: Date | null }[]; sp: SP }) {
+  const days = Array.from({ length: 7 }, (_, i) => addUnits("day", start, i));
+  const timeFmt = new Intl.DateTimeFormat("fr-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" });
+  const dayFmt = new Intl.DateTimeFormat("fr-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "short" });
+  const byDay = new Map<string, typeof items>();
+  for (const c of items) {
+    const at = c.status === "PUBLISHED" ? c.publishedAt ?? c.plannedAt : c.plannedAt ?? c.publishedAt;
+    if (!at) continue;
+    const k = localDateKey(at);
+    byDay.set(k, [...(byDay.get(k) ?? []), c]);
+  }
+  const todayKey = localDateKey(new Date());
+  const link = (n: number) => `/contents?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "wk") as [string, string][]), ...(n ? { wk: String(n) } : {}) }).toString()}`;
+  const title = offset === 0 ? "Cette semaine" : offset === 1 ? "Semaine prochaine" : offset === -1 ? "Semaine dernière" : `Semaine du ${dayFmt.format(start)}`;
+  return (
+    <Card className="mb-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <Link href={link(offset - 1)} className="text-gold" aria-label="Semaine précédente">←</Link>
+          <span className="font-display text-lg">{title}</span>
+          <Link href={link(offset + 1)} className="text-gold" aria-label="Semaine suivante">→</Link>
+        </div>
+        <Link href="/contents/new" className="text-xs text-gold">Planifier un contenu</Link>
+      </div>
+      <p className="mb-3 rounded-lg bg-gold-soft px-3 py-2 text-xs text-soft">
+        Meilleur créneau observé : <strong className="text-bone">{BEST_SLOT.label}</strong>. À titre indicatif, pas une règle.
+      </p>
+      <div className="grid gap-2 sm:grid-cols-7">
+        {days.map((d, i) => {
+          const k = localDateKey(d);
+          const list = byDay.get(k) ?? [];
+          const best = i === BEST_SLOT.dayIndex;
+          return (
+            <div key={k} className={clsx("min-h-24 rounded-xl border p-2 text-xs", best ? "border-gold/60" : "border-line", k === todayKey && "bg-ink-3/40")}>
+              <div className="flex items-baseline justify-between gap-1">
+                <span className="font-medium text-bone">{DAY_NAMES[i]}</span>
+                <span className="text-mute">{dayFmt.format(d)}</span>
+              </div>
+              {best ? <div className="mt-0.5 text-[11px] text-gold">18h–18h30 conseillé</div> : null}
+              <div className="mt-1.5 space-y-1">
+                {list.length ? list.map((c) => {
+                  const at = c.status === "PUBLISHED" ? c.publishedAt ?? c.plannedAt : c.plannedAt ?? c.publishedAt;
+                  return (
+                    <Link key={c.id} href={`/contents/${c.id}`} title={c.title} className={clsx("block truncate rounded px-1.5 py-1", c.status === "PUBLISHED" ? "bg-gold-soft text-bone" : "border border-dashed border-line-2 text-soft")}>
+                      {at ? <span className="tabular-nums text-mute">{timeFmt.format(at)} </span> : null}{c.title}
+                    </Link>
+                  );
+                }) : <span className="text-mute">—</span>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-[11px] text-mute">Pointillés : prévu · Fond doré : publié.</p>
     </Card>
   );
 }

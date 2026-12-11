@@ -41,7 +41,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
       <SectionTitle>Créer du contenu</SectionTitle>
       <Card className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-soft">Scripts de Reels, légendes, stories, plan de la semaine, messages et audit de tes contenus : tout est dans le Studio.</p>
-        <Link href="/studio" className="btn-primary">Ouvrir le Studio</Link>
+        <Link href="/contents/studio" className="btn-primary">Ouvrir le Studio</Link>
       </Card>
 
       <SectionTitle action={<LearningButton />}>Recommandations du jour</SectionTitle>

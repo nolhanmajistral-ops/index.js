@@ -38,15 +38,16 @@ test("flux complet : inscription → DEMO → client → contenu → snapshot �
   await expect(page).toHaveURL(/\/contents\/c/);
   await page.getByLabel("Vues", { exact: true }).fill("4321");
   await page.getByLabel("Leads", { exact: true }).fill("3");
-  await page.getByRole("button", { name: "Ajouter un snapshot" }).click();
-  await expect(page.getByText(/Snapshot de métriques ajouté/)).toBeVisible();
+  await page.getByRole("button", { name: "Ajouter les statistiques" }).click();
+  await expect(page.getByText(/Statistiques ajoutées/)).toBeVisible();
 
   // Snapshot Instagram manuel
   await page.goto("/social");
   await page.locator("html[data-hydrated]").waitFor();
-  await page.getByLabel("Abonnés", { exact: true }).fill("2222");
-  await page.getByRole("button", { name: "Ajouter le snapshot" }).click();
-  await expect(page.getByText("Snapshot ajouté.")).toBeVisible();
+  await expect(page).toHaveURL(/\/contents\/reseaux/);
+  await page.getByLabel("Abonnés Instagram aujourd'hui").fill("2222");
+  await page.getByRole("button", { name: "Enregistrer" }).first().click();
+  await expect(page.getByText(/Instagram : 2.222 abonnés enregistrés\./)).toBeVisible();
   await expect(page.getByText("Connecté", { exact: true })).toHaveCount(0);
 
   // Import Planity : upload → aperçu/mapping → import

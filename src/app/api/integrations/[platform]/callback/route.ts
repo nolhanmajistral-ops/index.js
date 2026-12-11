@@ -23,11 +23,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ platform
   const expected = jar.get(`oauth_state_${platform}`)?.value ?? "";
   jar.delete(`oauth_state_${platform}`);
   const valid = expected.length > 0 && expected.length === state.length && timingSafeEqual(Buffer.from(expected), Buffer.from(state));
-  if (!p || !code || !valid) return NextResponse.redirect(new URL("/social?error=oauth", base));
+  if (!p || !code || !valid) return NextResponse.redirect(new URL("/contents/reseaux?error=oauth", base));
   try {
     await completeConnect(userId, p, code);
-    return NextResponse.redirect(new URL(`/social?connected=${platform}`, base));
+    return NextResponse.redirect(new URL(`/contents/reseaux?connected=${platform}`, base));
   } catch {
-    return NextResponse.redirect(new URL(`/social?error=connect&platform=${platform}`, base));
+    return NextResponse.redirect(new URL(`/contents/reseaux?error=connect&platform=${platform}`, base));
   }
 }

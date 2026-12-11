@@ -96,7 +96,7 @@ function seededPick<T>(items: readonly T[], n: number, seed: string): T[] {
   return [...items].map((x, i) => ({ x, k: Math.imul(h ^ (i + 1), 2654435761) >>> 0 })).sort((a, b) => a.k - b.k).slice(0, n).map((o) => o.x);
 }
 
-const NO_AI = "Trame sans IA : ajoute ta clé IA (Groq ou Anthropic) dans Render pour obtenir un texte entièrement rédigé à partir de ta demande.";
+const NO_AI = "Trame à compléter : l'assistant IA n'est pas activé pour le moment, les passages entre {{ }} sont à remplir par toi.";
 
 export function studioFallback(modeId: StudioModeId, inputs: Inputs, s: BusinessSnapshot, ds: AnalyticsDataset): string {
   const seed = `${modeId}|${JSON.stringify(inputs)}|${s.now.toISOString().slice(0, 10)}`;
@@ -128,6 +128,7 @@ export function studioFallback(modeId: StudioModeId, inputs: Inputs, s: Business
         t === "prix" ? `Salut ! ${prices ? `C'est ${prices}.` : "{{tes tarifs}}"} J'ai de la place {{jour + heure}} ou {{jour + heure}}, je te bloque lequel ?`
         : t === "relance" ? `Salut {{prénom}} ! Ça fait {{X}} semaines, ton dégradé doit commencer à pousser 😄 J'ai de la place {{jour + heure}} ou {{jour + heure}}, je te bloque lequel ?`
         : t === "collab" ? `Salut {{nom}} ! J'ai vu {{ce que tu as vu chez eux}}. Idée : {{la collab précise}}. Pour vous : {{ce qu'ils gagnent}}. De mon côté j'aurais besoin de {{ta demande}}. Ça te dit qu'on en parle ?`
+        : t === "demande_avis" ? `Merci {{prénom}} pour ta confiance aujourd'hui ! Si {{ta coupe}} te plaît, ça m'aiderait beaucoup que tu laisses un petit avis Google, ça prend 30 secondes : {{lien de ta page d'avis Google}} 🙏`
         : t === "avis" ? `Merci {{prénom}} ! Content que {{la coupe}} te plaise, à la prochaine au salon 💈`
         : `Merci frérot ! {{une phrase perso sur son commentaire}}`;
       return `## Message\n${msg}\n\nCe que la personne a écrit : ${inputs.contexte ?? ""}\n\n${NO_AI}`;

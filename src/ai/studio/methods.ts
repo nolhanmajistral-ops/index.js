@@ -110,6 +110,7 @@ On écrit seulement à quelqu'un qui a fait le premier pas (DM, commentaire, ré
 - Demande de prix / de dispo : répondre au prix sans détour, proposer 2 créneaux précis, finir par une question simple (« je te bloque lequel ? »).
 - Relance d'un client régulier : prénom, depuis combien de temps, une touche perso (sa coupe), 2 créneaux, aucune pression.
 - Collaboration (salle de sport, club, boutique, créateur local) : 4 lignes : ce que tu as vu chez eux, l'idée précise, ce qu'ils y gagnent, ce que tu attends d'eux.
+- Demande d'avis Google (client content, juste après sa coupe, par WhatsApp) : merci + prénom + détail de sa coupe, demande simple et sans pression (« ça m'aiderait beaucoup »), {{lien vers ta page d'avis Google}} à la fin, jamais de récompense en échange d'un avis.
 - Réponse à un avis Google : merci + prénom + détail de la coupe ; avis négatif : calme, factuel, solution proposée, jamais de dispute en public.
 - Réponse à un commentaire : courte, personnelle, relance la conversation.
 2 à 4 phrases par message, pas de lien ni de pavé dans le 1er message. Relances : 2 maximum (J+4 avec un élément nouveau, J+10 pour clore poliment), puis stop.

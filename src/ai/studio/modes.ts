@@ -67,9 +67,9 @@ export const STUDIO_MODES: StudioMode[] = [
   {
     id: "dm",
     label: "Message / DM / avis",
-    description: "Réponse à une demande, relance d'un client, collaboration, réponse à un avis Google.",
+    description: "Réponse à une demande, relance d'un client, demande ou réponse à un avis Google, collaboration.",
     fields: [
-      { name: "type", label: "Type de message", kind: "select", max: 20, options: [{ value: "prix", label: "Répondre à une demande de prix / de dispo" }, { value: "relance", label: "Relancer un client régulier" }, { value: "collab", label: "Proposer une collaboration" }, { value: "avis", label: "Répondre à un avis Google" }, { value: "commentaire", label: "Répondre à un commentaire" }] },
+      { name: "type", label: "Type de message", kind: "select", max: 20, options: [{ value: "prix", label: "Répondre à une demande de prix / de dispo" }, { value: "relance", label: "Relancer un client régulier" }, { value: "collab", label: "Proposer une collaboration" }, { value: "demande_avis", label: "Demander un avis Google à un client" }, { value: "avis", label: "Répondre à un avis Google" }, { value: "commentaire", label: "Répondre à un commentaire" }] },
       { name: "contexte", label: "Ce que la personne a écrit, ou qui c'est", kind: "textarea", required: true, max: 1500, placeholder: "Ex. : « Salut c'est combien une coupe + barbe ? Dispo samedi ? »" },
     ],
   },

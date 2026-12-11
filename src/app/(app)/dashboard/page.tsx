@@ -18,12 +18,15 @@ import { TodayAgenda } from "@/components/domain/today-agenda";
 import { ToConfirmCard } from "@/components/domain/to-confirm";
 import { ObjectiveCard } from "@/components/domain/objective-card";
 import { objectiveFromSnapshot } from "@/domain/revenue/finance";
+import { ensureInstagramStartingPoint } from "@/datahub/social/service";
+import { followersChange30d } from "@/domain/analytics/social";
 
 export const metadata = { title: "Aujourd'hui" };
 
 export default async function DashboardPage() {
   const user = await requireOnboardedUser();
-  const [{ snapshot: s, nba, recommendation }, profile] = await Promise.all([getNextMove(user.id), getProfile(user.id)]);
+  await ensureInstagramStartingPoint(user.id);
+  const [{ snapshot: s, ds, nba, recommendation }, profile] = await Promise.all([getNextMove(user.id), getProfile(user.id)]);
   const firstName = (profile?.displayName ?? user.name).split(" ")[0];
   const weekLabel = (d: Date) => shortDayLabel(d);
   // Anneau de la carte d'accueil : l'objectif principal (CA du mois en priorité), seulement s'il est mesurable.
@@ -73,7 +76,7 @@ export default async function DashboardPage() {
       <NextMoveCard move={nba.primary} recommendationId={recommendation?.id} status={recommendation?.status} ring={ring} />
       <div className="mt-3 flex flex-wrap gap-2">
         <Link href={`/ai?q=${encodeURIComponent("Fais-moi mon brief du jour")}`} className="btn-ghost px-3 py-1.5 text-xs">Brief du jour avec le coach</Link>
-        <Link href="/studio?mode=stories" className="btn-ghost px-3 py-1.5 text-xs">Stories du jour</Link>
+        <Link href="/contents/studio?mode=stories" className="btn-ghost px-3 py-1.5 text-xs">Stories du jour</Link>
         {s.clients.overdue.length ? <Link href="/clients" className="btn-ghost px-3 py-1.5 text-xs">Relancer {s.clients.overdue.length} client{s.clients.overdue.length > 1 ? "s" : ""}</Link> : null}
       </div>
 
@@ -97,29 +100,42 @@ export default async function DashboardPage() {
         </Card>
       </div>
 
-      <SectionTitle>Réseaux</SectionTitle>
+      <SectionTitle action={<Link href="/contents/reseaux" className="text-xs text-gold">Mettre à jour mes abonnés</Link>}>Réseaux</SectionTitle>
       <div className="grid gap-3 md:grid-cols-2">
-        {[{ name: "Instagram", d: growthIg }, { name: "TikTok", d: growthTt }].map(({ name, d }) => (
-          <Card key={name}>
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm">{name}</span>
-              <ConnectionBadge status={d.status} />
-            </div>
-            {d.snapshots === 0 ? (
-              <EmptyState title="Aucune donnée disponible." href="/social" cta="Ajouter un snapshot ou connecter le compte" />
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-4">
-                  <Stat label="Abonnés" value={formatNumber(d.latestFollowers)} hint={d.latestAt ? `snapshot ${formatDateFr(d.latestAt)}` : undefined} />
-                  <Stat label="30 jours" value={d.followersDelta30d === null ? "—" : `${d.followersDelta30d > 0 ? "+" : ""}${formatNumber(d.followersDelta30d)}`} delta={d.growth30d} />
-                </div>
-                <div className="mt-4">
-                  <Chart kind="line" height={140} title="Abonnés (fin de semaine)" data={d.series.map((p) => ({ label: weekLabel(p.start), value: p.followers }))} />
-                </div>
-              </>
-            )}
-          </Card>
-        ))}
+        {[{ name: "Instagram", platform: "INSTAGRAM" as const, d: growthIg }, { name: "TikTok", platform: "TIKTOK" as const, d: growthTt }].map(({ name, platform, d }) => {
+          const hasFollowers = d.latestFollowers !== null;
+          const change = followersChange30d(ds.socialMetrics, platform, s.now);
+          const hasManual = ds.socialMetrics.some((r) => r.platform === platform && r.source === "MANUAL" && r.followers !== null);
+          const autoConnected = ["CONNECTED", "SYNCING", "PARTIAL", "ERROR"].includes(d.status);
+          return (
+            <Card key={name}>
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-sm">{name}</span>
+                {autoConnected || !hasManual ? <ConnectionBadge status={d.status} /> : <Badge>Saisie manuelle</Badge>}
+              </div>
+              {!hasFollowers ? (
+                <EmptyState title="Aucun chiffre saisi." href="/contents/reseaux" cta={`Saisir mes abonnés ${name}`} />
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Stat label="Abonnés" value={formatNumber(d.latestFollowers)} hint={d.latestAt ? `relevé du ${formatDateFr(d.latestAt)}` : undefined} />
+                    <Stat
+                      label="30 jours"
+                      value={change ? `${change.delta > 0 ? "+" : ""}${formatNumber(change.delta)}` : "—"}
+                      delta={change ? change.rate : undefined}
+                      hint={change ? (change.fullWindow ? undefined : `depuis le ${formatDateFr(change.since)}`) : "dès le 2e relevé"}
+                    />
+                  </div>
+                  {d.series.filter((p) => p.followers !== null).length >= 2 ? (
+                    <div className="mt-4">
+                      <Chart kind="line" height={140} title="Abonnés (fin de semaine)" data={d.series.map((p) => ({ label: weekLabel(p.start), value: p.followers }))} />
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </Card>
+          );
+        })}
       </div>
 
       <SectionTitle>Contenu</SectionTitle>

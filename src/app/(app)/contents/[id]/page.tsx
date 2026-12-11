@@ -68,7 +68,7 @@ export default async function ContentDetail({ params }: { params: Promise<{ id: 
       )}
       {sc ? <p className="mt-2 text-xs text-mute">Clients attribués : {sc.clientsGenerated} · CA attribué : {formatCHF(sc.revenueGeneratedCents)} (via attribution déclarée ou contenu d&apos;origine renseigné sur la fiche client).</p> : null}
 
-      <SectionTitle>Métriques (snapshots)</SectionTitle>
+      <SectionTitle>Statistiques (historique)</SectionTitle>
       <div className="grid gap-3 md:grid-cols-[1.2fr_1fr]">
         <Card>
           {content.metrics.length ? (
@@ -88,7 +88,7 @@ export default async function ContentDetail({ params }: { params: Promise<{ id: 
               </table>
             </div>
           ) : (
-            <p className="text-sm text-mute">Aucune métrique. Ajoute un snapshot depuis les statistiques Instagram/TikTok.</p>
+            <p className="text-sm text-mute">Aucune statistique. Recopie les chiffres affichés par Instagram ou TikTok.</p>
           )}
         </Card>
         <Card><MetricForm action={addMetricAction.bind(null, content.id)} /></Card>

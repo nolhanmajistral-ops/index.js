@@ -57,7 +57,7 @@ export function MetricForm({ action }: { action: (p: ActionState, fd: FormData) 
         ))}
       </div>
       <FormMessage state={state} />
-      <SubmitButton pendingText="Ajout…">Ajouter un snapshot</SubmitButton>
+      <SubmitButton pendingText="Ajout…">Ajouter les statistiques</SubmitButton>
     </form>
   );
 }

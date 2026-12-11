@@ -53,3 +53,29 @@ export function viewsGained(rows: SocialMetricRow[], platform: Platform, period:
   if (!end || !start || end === start || end.views === null || start.views === null) return null;
   return Math.max(0, end.views - start.views);
 }
+
+export interface FollowerPoint { capturedAt: Date; followers: number }
+
+/** Relevés d'abonnés d'une plateforme, du plus ancien au plus récent (sans valeur vide). */
+export function followerHistory(rows: SocialMetricRow[], platform: Platform, now?: Date): FollowerPoint[] {
+  return rows
+    .filter((r) => r.platform === platform && r.followers !== null && (!now || r.capturedAt.getTime() <= now.getTime()))
+    .map((r) => ({ capturedAt: r.capturedAt, followers: r.followers! }))
+    .sort((a, b) => a.capturedAt.getTime() - b.capturedAt.getTime());
+}
+
+/**
+ * Variation sur 30 jours : dernier relevé comparé au relevé d'il y a 30 jours.
+ * S'il n'existe pas encore de relevé aussi ancien, on compare au plus ancien relevé disponible
+ * (`fullWindow = false`, avec la date de départ) pour afficher une évolution honnête.
+ */
+export function followersChange30d(rows: SocialMetricRow[], platform: Platform, now: Date): { delta: number; rate: number | null; since: Date; fullWindow: boolean } | null {
+  const history = followerHistory(rows, platform, now);
+  const latest = history.at(-1);
+  if (!latest || history.length < 2) return null;
+  const cutoff = now.getTime() - 30 * DAY_MS;
+  const before = history.filter((p) => p.capturedAt.getTime() <= cutoff).at(-1);
+  const ref = before ?? history[0]!;
+  if (ref === latest) return null;
+  return { delta: latest.followers - ref.followers, rate: ref.followers ? (latest.followers - ref.followers) / ref.followers : null, since: ref.capturedAt, fullWindow: Boolean(before) };
+}
