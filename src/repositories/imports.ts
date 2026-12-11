@@ -22,14 +22,23 @@ export function addRowErrors(batchId: string, errors: { rowNumber: number; rawVa
   return tx.importRowError.createMany({ data: errors.map((e) => ({ importBatchId: batchId, ...e, rawValue: e.rawValue.slice(0, 2000) })) });
 }
 
+/**
+ * Journal des changements d'un import (sert au rollback). Les entrées sont gardées en mémoire
+ * puis écrites en une seule requête par flush(), dans la même transaction que l'import.
+ */
 export class ChangeRecorder {
   private seq = 0;
+  private pending: Prisma.ImportChangeCreateManyInput[] = [];
   constructor(private readonly batchId: string, private readonly tx: Tx) {}
   async record(entity: string, entityId: string, action: ImportChangeAction, previous?: Record<string, unknown> | null) {
     this.seq++;
-    await this.tx.importChange.create({
-      data: { importBatchId: this.batchId, entity, entityId, action, previous: (previous ?? undefined) as Prisma.InputJsonValue | undefined, seq: this.seq },
-    });
+    this.pending.push({ importBatchId: this.batchId, entity, entityId, action, previous: (previous ?? undefined) as Prisma.InputJsonValue | undefined, seq: this.seq });
+  }
+  async flush() {
+    if (this.pending.length === 0) return;
+    const data = this.pending;
+    this.pending = [];
+    await this.tx.importChange.createMany({ data });
   }
 }
 

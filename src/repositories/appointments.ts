@@ -16,6 +16,8 @@ export interface AppointmentInput {
   importBatchId?: string | null;
   importedAt?: Date | null;
   notes?: string | null;
+  /** Revenu calculé à partir du prix catalogue (prix absent de la source). */
+  revenueEstimated?: boolean;
 }
 
 export function findAppointmentByExternalId(userId: string, source: DataSource, externalId: string, tx: Tx = prisma) {
@@ -38,7 +40,14 @@ export async function createAppointmentWithRevenue(userId: string, input: Appoin
   }
   const byKey = await findAppointmentByDedupKey(userId, dedupKey, tx);
   if (byKey) return { appointment: byKey, revenue: null, duplicate: true as const };
+  return insertAppointmentWithRevenue(userId, input, dedupKey, tx);
+}
 
+/**
+ * Insère le rendez-vous (et son revenu s'il est réalisé) sans vérification de doublon :
+ * l'appelant a déjà vérifié la clé externe et la clé métier (ex. import par lots préchargés).
+ */
+export async function insertAppointmentWithRevenue(userId: string, input: AppointmentInput, dedupKey: string, tx: Tx) {
   const appointment = await tx.appointment.create({
     data: {
       userId,
@@ -73,6 +82,7 @@ export async function createAppointmentWithRevenue(userId: string, input: Appoin
         externalId: input.externalId ? `appt:${input.externalId}` : null,
         importBatchId: input.importBatchId ?? null,
         importedAt: input.importedAt ?? null,
+        isEstimated: input.revenueEstimated ?? false,
       },
     });
   }
