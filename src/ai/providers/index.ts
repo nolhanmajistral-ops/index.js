@@ -20,7 +20,23 @@ export function getAIProvider(): AIProvider {
   return noneProvider;
 }
 
+const PROVIDER_LABEL: Record<string, string> = { anthropic: "Claude (Anthropic)", groq: "Groq" };
+
+/**
+ * État RÉEL de l'IA, pour les badges : fournisseur effectivement configuré, modèle, recherche web.
+ * Groq ne fait pas de recherche web ; Claude seulement si AI_WEB_SEARCH est activé.
+ */
 export function aiStatus() {
   const p = getAIProvider();
-  return { provider: p.name, configured: p.isConfigured() };
+  const env = getEnv();
+  const configured = p.isConfigured();
+  const name = PROVIDER_LABEL[p.name] ?? p.name;
+  const model = p.name === "anthropic" ? env.AI_MODEL ?? DEFAULT_ANTHROPIC_MODEL : p.name === "groq" ? env.AI_MODEL ?? DEFAULT_GROQ_MODEL : null;
+  const webSearch = configured && p.name === "anthropic" && env.AI_WEB_SEARCH;
+  const label = configured
+    ? `IA : ${name}${model ? ` · ${model}` : ""} · ${webSearch ? "avec recherche web" : "sans recherche web"}`
+    : p.name === "anthropic" || p.name === "groq"
+      ? `Mode sans IA (clé ${name} manquante)`
+      : "Mode sans IA (aucun fournisseur configuré)";
+  return { provider: p.name, providerLabel: name, configured, model, webSearch, label };
 }

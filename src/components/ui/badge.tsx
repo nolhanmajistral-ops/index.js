@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { CONFIDENCE_LABEL, CONNECTION_STATUS_LABEL } from "@/lib/labels";
 
 type Tone = "neutral" | "gold" | "ok" | "warn" | "bad";
 const TONES: Record<Tone, string> = {
@@ -26,23 +27,14 @@ export function DemoBadge() {
   );
 }
 
-const CONNECTION_LABEL: Record<string, { label: string; tone: Tone }> = {
-  CONNECTED: { label: "Connected", tone: "ok" },
-  CONNECTED_IMPORT: { label: "Connected (import)", tone: "ok" },
-  DISCONNECTED: { label: "Disconnected", tone: "neutral" },
-  SYNCING: { label: "Syncing", tone: "gold" },
-  PARTIAL: { label: "Partial", tone: "warn" },
-  ERROR: { label: "Error", tone: "bad" },
-  CONFIGURATION_REQUIRED: { label: "Configuration required", tone: "warn" },
-};
+const CONNECTION_TONE: Record<string, Tone> = { CONNECTED: "ok", CONNECTED_IMPORT: "ok", DISCONNECTED: "neutral", SYNCING: "gold", PARTIAL: "warn", ERROR: "bad", CONFIGURATION_REQUIRED: "warn" };
 
 export function ConnectionBadge({ status }: { status: string }) {
-  const c = CONNECTION_LABEL[status] ?? { label: "Configuration required", tone: "warn" as Tone };
-  return <Badge tone={c.tone}>{c.label}</Badge>;
+  return <Badge tone={CONNECTION_TONE[status] ?? "warn"}>{CONNECTION_STATUS_LABEL[status] ?? CONNECTION_STATUS_LABEL.CONFIGURATION_REQUIRED}</Badge>;
 }
 
 const CONF: Record<string, Tone> = { HIGH: "ok", MEDIUM: "gold", LOW: "warn", UNKNOWN: "neutral" };
 export function ConfidenceBadge({ level, prefix = "Confiance" }: { level: string; prefix?: string }) {
-  const label = { HIGH: "haute", MEDIUM: "moyenne", LOW: "faible", UNKNOWN: "inconnue" }[level] ?? level;
+  const label = CONFIDENCE_LABEL[level] ?? CONFIDENCE_LABEL.UNKNOWN;
   return <Badge tone={CONF[level] ?? "neutral"}>{prefix} {label}</Badge>;
 }

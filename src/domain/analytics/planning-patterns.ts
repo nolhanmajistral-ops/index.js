@@ -36,16 +36,21 @@ export function planningPatterns(appts: AppointmentRow[], period: Period, now: D
   }
   const workedDays = byWeekday.filter((d) => d.count > 0).sort((a, b) => b.count - a.count);
 
-  // Charge des 7 prochains jours (rendez-vous réservés), jour par jour.
+  // Charge des 7 prochains jours (aujourd'hui compris), jour par jour.
+  //  - booked : rendez-vous encore réservés à venir ;
+  //  - appointments : tous les rendez-vous non annulés du jour (y compris ceux déjà passés aujourd'hui).
+  // Un jour n'est « sans rendez-vous » que si appointments = 0 : jamais quand il y a des clients ce jour-là.
   const nextDays = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(now.getTime() + i * DAY_MS);
     const p = localParts(date, tz);
-    return { key: p.key, day: DAYS[p.weekday]!, booked: 0 };
+    return { key: p.key, day: DAYS[p.weekday]!, booked: 0, appointments: 0 };
   });
   for (const a of appts) {
-    if (a.status !== "BOOKED" || a.startsAt < now) continue;
+    if (a.status === "CANCELLED") continue;
     const slot = nextDays.find((d) => d.key === localParts(a.startsAt, tz).key);
-    if (slot) slot.booked++;
+    if (!slot) continue;
+    slot.appointments++;
+    if (a.status === "BOOKED" && a.startsAt >= now) slot.booked++;
   }
 
   return {
@@ -56,6 +61,6 @@ export function planningPatterns(appts: AppointmentRow[], period: Period, now: D
     busiestDays: workedDays.slice(0, 2).map((d) => d.day),
     // Jours travaillés les moins remplis : seulement avec assez d'historique pour que ça veuille dire quelque chose.
     quietestDays: done.length >= 10 ? workedDays.slice(-2).reverse().map((d) => d.day) : [],
-    nextDays: nextDays.map(({ day, booked }) => ({ day, booked })),
+    nextDays: nextDays.map(({ day, booked, appointments }) => ({ day, booked, appointments })),
   };
 }

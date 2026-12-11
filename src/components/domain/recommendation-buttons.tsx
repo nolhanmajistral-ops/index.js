@@ -9,7 +9,7 @@ const HERO_GHOST = "btn border border-[color-mix(in_oklab,var(--hero-text)_40%,t
 
 export function RecommendationButtons({ id, status, hero = false }: { id: string; status: string; hero?: boolean }) {
   const [pending, start] = useTransition();
-  if (status !== "PROPOSED") return <p className={clsx("mt-6 text-xs", hero ? "opacity-80" : "text-mute")}>Statut : {status === "DONE" ? "Done" : status === "PARTIAL" ? "Partially done" : "Skipped"} — le résultat sera évalué automatiquement.</p>;
+  if (status !== "PROPOSED") return <p className={clsx("mt-6 text-xs", hero ? "opacity-80" : "text-mute")}>Statut : {status === "DONE" ? "fait" : status === "PARTIAL" ? "fait en partie" : "ignoré"} — le résultat sera évalué automatiquement.</p>;
   const act = (s: "DONE" | "PARTIAL" | "SKIPPED") => start(() => void recommendationAction(id, s));
   return (
     <div className="mt-6 flex flex-wrap gap-2">

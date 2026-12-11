@@ -11,7 +11,7 @@ import { DemoBanner } from "@/components/domain/demo-banner";
 import { Chart } from "@/components/charts";
 import { formatCHF, formatNumber, formatPercent } from "@/lib/money";
 import { CONTENT_TYPE_LABEL, GOAL_LABEL } from "@/lib/labels";
-import { formatDateFr, inPeriod, localDateKey, periodOf, shortDayLabel } from "@/lib/dates";
+import { formatDateFr, formatMonthYear, inPeriod, localDateKey, periodOf, shortDayLabel } from "@/lib/dates";
 import { cashedIn, listToConfirm, listWeekAppointments } from "@/domain/planning/service";
 import { cancellationRate, dedupeSameSlot, freeGaps, localMinuteOfDay, nextAppointment } from "@/domain/planning/agenda";
 import { TodayAgenda } from "@/components/domain/today-agenda";
@@ -77,8 +77,8 @@ export default async function DashboardPage() {
       <SectionTitle>Business</SectionTitle>
       <div className="grid gap-3 md:grid-cols-[1fr_1.4fr]">
         <Card className="grid grid-cols-2 gap-5">
-          <Stat label="CA semaine" value={formatCHF(s.revenue.week.totalCents)} delta={s.revenue.growthWeek} hint="vs sem. préc. à date" />
-          <Stat label="CA mois" value={formatCHF(s.revenue.month.totalCents)} delta={s.revenue.growthMonth} hint="vs mois préc. à date" />
+          <Stat label="CA semaine" value={formatCHF(s.revenue.week.totalCents)} delta={s.revenue.growthWeek} hint="vs même moment sem. préc." />
+          <Stat label="CA mois" value={formatCHF(s.revenue.month.totalCents)} delta={s.revenue.growthMonth} hint="vs même moment mois préc." />
           <Stat label="Clients semaine" value={formatNumber(s.clients.week.clientsServed)} hint={`${s.clients.week.newClients} nouveaux`} />
           <Stat label="Panier moyen" value={formatCHF(s.revenue.avgTicketMonth)} hint="ce mois" />
           {s.revenue.month.pendingReviewCount || s.revenue.month.estimatedCents ? (
@@ -163,8 +163,8 @@ export default async function DashboardPage() {
           <div className="grid grid-cols-2 gap-5 md:grid-cols-4">
             <Stat label="RDV semaine" value={formatNumber(s.revenue.servicesWeek)} hint={`${s.planity.upcoming} à venir`} />
             <Stat label="Nouveaux clients" value={formatNumber(s.clients.week.newClients)} hint={`${s.clients.month.newClients} ce mois`} />
-            <Stat label="Récurrence" value={formatPercent(s.clients.month.recurrenceRate)} hint="ce mois" />
-            <Stat label="À relancer" value={formatNumber(s.clients.overdue.length)} hint="clients en retard" />
+            <Stat label="Récurrence" value={formatPercent(s.clients.allTime.recurrenceRate)} hint={s.clients.allTime.since ? `depuis ${formatMonthYear(s.clients.allTime.since)}` : "tout l'historique"} />
+            <Stat label="À relancer" value={formatNumber(s.clients.overdue.length)} hint="réguliers en retard" />
           </div>
         )}
         {s.dataQuality.pendingMatchReviews ? (

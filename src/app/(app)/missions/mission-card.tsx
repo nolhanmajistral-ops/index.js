@@ -5,8 +5,11 @@ import clsx from "clsx";
 import type { ActionState } from "@/lib/actions";
 import { FormMessage } from "@/components/ui/form";
 import { missionResultAction } from "./actions";
+import { MISSION_STATUS_LABEL } from "@/lib/labels";
 
-const LABEL: Record<string, string> = { PENDING: "Pending", DONE: "Done", SKIPPED: "Skipped", PARTIAL: "Partially done" };
+/** Statut affiché, et libellé des boutons (verbe d'action pour « ignorer »). */
+const LABEL = MISSION_STATUS_LABEL;
+const BUTTON: Record<string, string> = { DONE: "Fait", PARTIAL: "En partie", SKIPPED: "Ignorer" };
 
 export function MissionCard({ m }: { m: { id: string; rank: number; title: string; why: string; action: string; expectedResult: string; status: string; resultNote: string | null; dataUsed: Record<string, unknown> | null } }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(missionResultAction, {});
@@ -30,7 +33,7 @@ export function MissionCard({ m }: { m: { id: string; rank: number; title: strin
         <input type="hidden" name="missionId" value={m.id} />
         <input name="resultNote" defaultValue={m.resultNote ?? ""} placeholder="Résultat (optionnel)" className="input max-w-xs py-2 text-xs" aria-label="Résultat de la mission" />
         {(["DONE", "PARTIAL", "SKIPPED"] as const).map((s) => (
-          <button key={s} name="status" value={s} disabled={pending} className={clsx(s === "DONE" ? "btn-primary" : "btn-ghost", "px-3 py-2 text-xs", m.status === s && "ring-1 ring-gold")}>{LABEL[s]}</button>
+          <button key={s} name="status" value={s} disabled={pending} className={clsx(s === "DONE" ? "btn-primary" : "btn-ghost", "px-3 py-2 text-xs", m.status === s && "ring-1 ring-gold")}>{BUTTON[s]}</button>
         ))}
       </form>
       <div className="mt-2"><FormMessage state={state} /></div>

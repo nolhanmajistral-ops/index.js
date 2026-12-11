@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { averageTicketCents, growth, serviceMix, summarizeRevenue } from "@/domain/revenue/metrics";
 import { classifyManualRevenue } from "@/domain/revenue/ledger";
-import { clientAggregates, computeClientStats, overdueClients } from "@/domain/clients/metrics";
+import { clientAggregates, clientLoyalty, computeClientStats, overdueClients } from "@/domain/clients/metrics";
+import { summarizeLeads } from "@/domain/clients/leads";
 import { computeGoalProgress } from "@/domain/goals/progress";
 import { attributionFromDeclaration, attributionFromManualChannel } from "@/domain/attribution/declared";
 import { periodOf, previousPeriod, startOf } from "@/lib/dates";
@@ -84,6 +85,29 @@ describe("clients", () => {
     const a = clientAggregates(ds.appointments, ds.revenues, periodOf("week", NOW), NOW);
     expect(a).toMatchObject({ clientsServed: 2, newClients: 1, returningClients: 1, recurrenceRate: 0.5, revenuePerClientCents: 4750 });
     expect(a.activeClients).toBe(2); // c3 inactif (> 60 jours), c4 absent
+  });
+  it("un client venu 2 fois n'est plus « nouveau », même si ses deux visites tombent dans la période", () => {
+    const two = withAppointments([appt("c9", "2026-09-28T08:00:00Z"), appt("c9", "2026-10-01T08:00:00Z"), appt("c8", "2026-09-29T08:00:00Z")]);
+    const a = clientAggregates(two.appointments, two.revenues, periodOf("week", NOW), NOW);
+    expect(a).toMatchObject({ clientsServed: 2, newClients: 1, returningClients: 1 });
+  });
+  it("récurrence sur tout l'historique (pas seulement le mois)", () => {
+    const l = clientLoyalty(ds.appointments, NOW);
+    expect(l).toMatchObject({ clientsWithVisit: 3, recurringClients: 2 });
+    expect(l.recurrenceRate).toBeCloseTo(2 / 3);
+    expect(l.since?.toISOString()).toBe("2026-06-01T08:00:00.000Z");
+    expect(l.avgFrequencyDays).toBeCloseTo(29); // c1 : 21 et 38 j ; c3 : 28 j
+  });
+  it("prospects : même définition partout (ouverts = nouveau, contacté, réservé ; à relancer = nouveau depuis > 24 h)", () => {
+    const leads = [
+      { status: "NEW" as const, createdAt: new Date("2026-10-02T10:00:00Z") }, // récent : pas encore à relancer
+      { status: "NEW" as const, createdAt: new Date("2026-09-30T10:00:00Z") },
+      { status: "CONTACTED" as const, createdAt: new Date("2026-09-20T10:00:00Z") },
+      { status: "BOOKED" as const, createdAt: new Date("2026-09-25T10:00:00Z") },
+      { status: "CONVERTED" as const, createdAt: new Date("2026-09-25T10:00:00Z") },
+      { status: "LOST" as const, createdAt: new Date("2026-10-01T10:00:00Z") },
+    ];
+    expect(summarizeLeads(leads, NOW, startOf("month", NOW))).toEqual({ open: 4, stale: 1, month: 2 });
   });
   it("clients en retard sur leur fréquence", () => {
     expect(overdueClients(ds.appointments, NOW).map((o) => o.clientId)).toEqual(["c3"]);

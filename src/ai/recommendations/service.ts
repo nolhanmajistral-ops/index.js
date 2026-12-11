@@ -2,13 +2,14 @@ import type { MissionStatus } from "@prisma/client";
 import { getAnalytics } from "@/domain/analytics/service";
 import { nextBestAction } from "@/domain/recommendations/engine";
 import type { ActionCandidate, RuleContext } from "@/domain/recommendations/types";
-import { missionsFromCandidates, recentlySkippedCodes } from "@/domain/missions/generator";
+import { MAX_DAILY_MISSIONS, missionsFromCandidates, recentlySkippedCodes } from "@/domain/missions/generator";
 import type { AnalyticsDataset } from "@/domain/analytics/dataset";
 import { createRecommendation, latestRecommendation, recommendationsDueForEvaluation, ruleOutcomeStats, saveRecommendationEvaluation, setRecommendationStatus, getRecommendation, upsertInsight } from "@/repositories/ai";
-import { createMissions, listMissionsForDate, updateMissionStatus } from "@/repositories/missions";
+import { syncMissionsForDate, updateMissionStatus } from "@/repositories/missions";
 import { loadDataset } from "@/repositories/analytics";
 import { audit } from "@/repositories/audit";
 import { DAY_MS, localDateKey } from "@/lib/dates";
+import { OUTCOME_LABEL, RECOMMENDATION_STATUS_LABEL } from "@/lib/labels";
 import { evaluate, ruleWeightsFromHistory } from "@/ai/learning/learning-engine";
 import { evalMetricValue } from "@/ai/learning/metrics";
 import { MemoryEngine } from "@/ai/memory/memory-engine";
@@ -53,14 +54,15 @@ async function persistRecommendation(userId: string, c: ActionCandidate, ds: Ana
   });
 }
 
-/** Missions du jour (≤ 5), générées une seule fois par jour à partir des données. */
+/**
+ * Missions du jour (≤ 5), recalculées à chaque affichage sur les données du jour : les missions encore à faire
+ * suivent les derniers chiffres (mêmes nombres que Clients et le Coach), celles déjà traitées sont conservées.
+ */
 export async function ensureTodayMissions(userId: string, now = new Date()) {
   const date = missionDate(now);
-  const existing = await listMissionsForDate(userId, date);
-  if (existing.length) return existing;
   const { nba, recommendation } = await getNextMove(userId, now);
   const drafts = missionsFromCandidates(nba.candidates).map((d) => ({ ...d, recommendationId: recommendation && d.code === recommendation.ruleCode ? recommendation.id : null }));
-  return createMissions(userId, date, drafts);
+  return syncMissionsForDate(userId, date, drafts, MAX_DAILY_MISSIONS);
 }
 
 /** Résultat d'une mission → statut de la recommandation liée → mémoire (boucle d'apprentissage). */
@@ -78,7 +80,7 @@ export async function recordRecommendationAction(userId: string, id: string, sta
   const ok = await setRecommendationStatus(userId, id, status);
   if (ok) {
     const rec = await getRecommendation(userId, id);
-    if (rec) await MemoryEngine.remember(userId, "DECISION", `Recommandation « ${rec.action.slice(0, 120)} » : ${status}.`, { sourceRef: `rec:${id}` });
+    if (rec) await MemoryEngine.remember(userId, "DECISION", `Recommandation « ${rec.action.slice(0, 120)} » : ${RECOMMENDATION_STATUS_LABEL[status]?.toLowerCase() ?? status}.`, { sourceRef: `rec:${id}` });
   }
   return ok;
 }
@@ -93,7 +95,7 @@ export async function runLearningCycle(userId: string, now = new Date()) {
     if (!baseline?.metric || !baseline.horizonDays) continue;
     const ev = evaluate({ metric: baseline.metric, horizonDays: baseline.horizonDays, createdAt: rec.createdAt, actedAt: rec.actedAt }, ds);
     await saveRecommendationEvaluation(userId, rec.id, { outcome: ev.outcome, outcomeMetrics: { metric: baseline.metric, before: ev.before, after: ev.after, delta: ev.delta }, evaluationNote: ev.note });
-    await MemoryEngine.remember(userId, "RECOMMENDATION_OUTCOME", `« ${rec.action.slice(0, 100)} » (${rec.ruleCode}) → ${ev.outcome}. ${ev.note}`, { sourceRef: `rec:${rec.id}`, weight: ev.outcome === "POSITIVE" ? 1.5 : 1 });
+    await MemoryEngine.remember(userId, "RECOMMENDATION_OUTCOME", `« ${rec.action.slice(0, 100)} » → résultat ${OUTCOME_LABEL[ev.outcome]?.toLowerCase() ?? ev.outcome}. ${ev.note}`, { sourceRef: `rec:${rec.id}`, weight: ev.outcome === "POSITIVE" ? 1.5 : 1 });
     results.push({ id: rec.id, ruleCode: rec.ruleCode, ...ev });
   }
   return results;

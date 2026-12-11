@@ -6,11 +6,15 @@ import { DAY_MS, inPeriod, type Period } from "@/lib/dates";
 /**
  * DÉFINITIONS UNIQUES des métriques clients.
  *  - Visite : rendez-vous COMPLETED rattaché à un client.
- *  - Nouveau client (période) : première visite réalisée dans la période.
+ *  - Nouveau client (période) : première visite dans la période ET une seule visite à la fin de la période.
+ *    Un client déjà venu 2 fois n'est plus « nouveau », même si ses deux visites tombent dans la période.
  *  - Client actif : au moins une visite dans les 60 derniers jours.
  *  - Client récurrent : au moins 2 visites réalisées.
- *  - Taux de récurrence (période) : part des clients venus dans la période qui avaient déjà une visite avant.
+ *  - Taux de récurrence (période) : part des clients venus dans la période qui ne sont pas nouveaux.
+ *  - Récurrence (tout l'historique) : clients venus au moins 2 fois / clients venus au moins une fois,
+ *    sur tout l'historique chargé (imports Planity compris). C'est le chiffre affiché partout comme « Récurrence ».
  *  - Fréquence : intervalle moyen (jours) entre deux visites des clients récurrents.
+ *  - CA / client (période) : CA confirmé de la période / clients servis dans la période.
  */
 export const ACTIVE_WINDOW_DAYS = 60;
 
@@ -79,7 +83,8 @@ export function clientAggregates(appts: AppointmentRow[], revenues: RevenueRow[]
     const inP = visits.filter((v) => inPeriod(v.startsAt, period));
     if (inP.length) {
       served++;
-      if (inPeriod(visits[0]!.startsAt, period)) fresh++;
+      const visitsByEnd = visits.filter((v) => v.startsAt.getTime() < period.end.getTime()).length;
+      if (inPeriod(visits[0]!.startsAt, period) && visitsByEnd < 2) fresh++;
       else returning++;
     }
     if (visits.some((v) => v.startsAt.getTime() >= activeSince && v.startsAt.getTime() <= now.getTime())) active++;
@@ -98,6 +103,38 @@ export function clientAggregates(appts: AppointmentRow[], revenues: RevenueRow[]
     recurringClientsTotal: recurring,
     avgFrequencyDays: intervals.length ? intervals.reduce((s, x) => s + x, 0) / intervals.length : null,
     revenuePerClientCents: served ? Math.round(periodRevenue / served) : null,
+  };
+}
+
+export interface ClientLoyalty {
+  /** Date de la première visite connue (début de l'historique). */
+  since: Date | null;
+  clientsWithVisit: number;
+  recurringClients: number;
+  recurrenceRate: number | null;
+  avgFrequencyDays: number | null;
+}
+
+/** Récurrence et fréquence sur TOUT l'historique chargé (pas seulement le mois en cours). */
+export function clientLoyalty(appts: AppointmentRow[], now: Date): ClientLoyalty {
+  const past = appts.filter((a) => a.startsAt.getTime() <= now.getTime());
+  const byClient = visitsByClient(past);
+  let since: Date | null = null;
+  let recurring = 0;
+  const intervals: number[] = [];
+  for (const visits of byClient.values()) {
+    if (!since || visits[0]!.startsAt < since) since = visits[0]!.startsAt;
+    if (visits.length >= 2) {
+      recurring++;
+      for (let i = 1; i < visits.length; i++) intervals.push((visits[i]!.startsAt.getTime() - visits[i - 1]!.startsAt.getTime()) / DAY_MS);
+    }
+  }
+  return {
+    since,
+    clientsWithVisit: byClient.size,
+    recurringClients: recurring,
+    recurrenceRate: byClient.size ? recurring / byClient.size : null,
+    avgFrequencyDays: intervals.length ? intervals.reduce((t, x) => t + x, 0) / intervals.length : null,
   };
 }
 

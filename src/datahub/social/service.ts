@@ -35,7 +35,7 @@ export function startConnect(platform: Platform, state: string, env?: Record<str
 /** Callback OAuth : échange du code, stockage CHIFFRÉ du jeton, statut CONNECTED uniquement après succès réel. */
 export async function completeConnect(userId: string, platform: Platform, code: string, env?: Record<string, string | undefined>, http?: Fetcher) {
   const p = socialProvider(platform, env, http);
-  if (!p.isConfigured()) throw new Error("Configuration required");
+  if (!p.isConfigured()) throw new Error("Configuration requise");
   await ensureSocialAccount(userId, platform);
   try {
     const tokens = await p.exchangeCode(code);

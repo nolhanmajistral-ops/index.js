@@ -44,8 +44,8 @@ export const RULES: Rule[] = [
     const n = Math.min(5, overdue.length);
     const potential = Math.round((s.revenue.avgTicket8w ?? ds.services[0]?.priceCents ?? 0) * n * 0.3);
     return {
-      ruleCode: "REACTIVATE_OVERDUE", title: `Relancer ${n} clients en retard`,
-      action: `Envoie un message personnalisé aux ${n} clients réguliers qui ont dépassé leur fréquence habituelle (liste dans Clients → À relancer).`,
+      ruleCode: "REACTIVATE_OVERDUE", title: `Relancer tes ${overdue.length} clients en retard`,
+      action: `Envoie un message personnalisé à tes ${overdue.length} clients réguliers qui ont dépassé leur fréquence habituelle (liste dans Clients → À relancer)${overdue.length > n ? `, en commençant par les ${n} plus en retard` : ""}.`,
       why: `${overdue.length} clients récurrents ne sont pas revenus depuis plus de 1,5× leur intervalle habituel (le plus ancien : ${overdue[0]!.daysSince} jours).${behind ? " Tu es en retard sur ton objectif." : ""}`,
       dataUsed: { clientsEnRetard: overdue.length, joursMax: overdue[0]!.daysSince, panierMoyen8sem: chf(s.revenue.avgTicket8w) },
       expectedResult: `Hypothèse : ~30 % de retours, soit ≈ ${chf(potential)} de CA récupéré sous 14 jours (à vérifier).`,

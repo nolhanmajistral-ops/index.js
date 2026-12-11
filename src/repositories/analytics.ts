@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import type { AnalyticsDataset } from "@/domain/analytics/dataset";
 import { revenueRowSelect } from "./revenues";
 import { DAY_MS } from "@/lib/dates";
+import { OPEN_LEAD_STATUSES } from "@/domain/clients/leads";
 
 /**
  * Charge le jeu de données interne d'un utilisateur (fenêtre glissante de 400 jours) en un nombre fixe
@@ -20,7 +21,7 @@ export async function loadDataset(userId: string, now = new Date()): Promise<Ana
     prisma.socialMetric.findMany({ where: { userId, capturedAt: { gte: since } }, select: { platform: true, capturedAt: true, followers: true, views: true, likes: true, comments: true, shares: true, source: true } }),
     prisma.socialAccount.findMany({ where: { userId }, select: { platform: true, status: true, handle: true } }),
     prisma.goal.findMany({ where: { userId, active: true }, select: { id: true, metric: true, target: true } }),
-    prisma.lead.findMany({ where: { userId, createdAt: { gte: since } }, select: { id: true, createdAt: true, channel: true, contentId: true, status: true } }),
+    prisma.lead.findMany({ where: { userId, OR: [{ createdAt: { gte: since } }, { status: { in: [...OPEN_LEAD_STATUSES] } }] }, select: { id: true, createdAt: true, channel: true, contentId: true, status: true } }),
     prisma.dailyMission.findMany({ where: { userId, date: { gte: new Date(now.getTime() - 30 * DAY_MS) } }, select: { date: true, code: true, status: true } }),
     prisma.service.findMany({ where: { userId, active: true }, select: { name: true, priceCents: true }, orderBy: { priceCents: "asc" } }),
     prisma.clientMatchReview.count({ where: { userId, status: "PENDING" } }),

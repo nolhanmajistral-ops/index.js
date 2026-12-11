@@ -30,10 +30,12 @@ export function buildAiContext(s: BusinessSnapshot, anomalies: Anomaly[], x: AiC
     },
     business: {
       caSemaine: chf(s.revenue.week.totalCents),
-      caSemainePrecedenteADate: chf(s.revenue.prevWeekToDate.totalCents),
+      caSemainePrecedenteADate: s.history.comparable.prevWeekToDate ? chf(s.revenue.prevWeekToDate.totalCents) : "Pas d'historique comparable",
       caMois: chf(s.revenue.month.totalCents),
-      caMoisPrecedent: chf(s.revenue.prevMonth.totalCents),
+      caMoisPrecedentADate: s.history.comparable.prevMonthToDate ? chf(s.revenue.prevMonthToDate.totalCents) : "Pas d'historique comparable",
+      croissanceSemaineADatePct: pct(s.revenue.growthWeek),
       croissanceMoisADatePct: pct(s.revenue.growthMonth),
+      debutHistorique: s.history.start ? s.history.start.toISOString().slice(0, 10) : null,
       caParSourceMois: Object.fromEntries(Object.entries(s.revenue.month.bySource).map(([k, v]) => [k, chf(v)])),
       caAVerifier: chf(s.revenue.month.pendingReviewCents),
       caEstimeMois: chf(s.revenue.month.estimatedCents),
@@ -47,10 +49,17 @@ export function buildAiContext(s: BusinessSnapshot, anomalies: Anomaly[], x: AiC
     clients: {
       total: s.clients.total,
       semaine: { servis: s.clients.week.clientsServed, nouveaux: s.clients.week.newClients },
-      mois: { servis: s.clients.month.clientsServed, nouveaux: s.clients.month.newClients, recurrencePct: pct(s.clients.month.recurrenceRate) },
+      mois: { servis: s.clients.month.clientsServed, nouveaux: s.clients.month.newClients, caParClient: chf(s.clients.month.revenuePerClientCents) },
+      // Récurrence et fréquence sur tout l'historique (pas seulement le mois) : mêmes chiffres que les pages Aujourd'hui et Clients.
+      historique: {
+        depuis: s.clients.allTime.since ? s.clients.allTime.since.toISOString().slice(0, 10) : null,
+        clientsVenus: s.clients.allTime.clientsWithVisit,
+        clientsVenus2FoisOuPlus: s.clients.allTime.recurringClients,
+        recurrencePct: pct(s.clients.allTime.recurrenceRate),
+        frequenceMoyenneJours: s.clients.allTime.avgFrequencyDays === null ? null : Math.round(s.clients.allTime.avgFrequencyDays),
+      },
       actifs60j: s.clients.month.activeClients,
-      frequenceMoyenneJours: s.clients.eightWeeks.avgFrequencyDays === null ? null : Math.round(s.clients.eightWeeks.avgFrequencyDays),
-      clientsEnRetardDeVisite: s.clients.overdue.length,
+      clientsARelancer: s.clients.overdue.length,
       partSourceInconnuePct: pct(s.clients.unknownChannelShare),
     },
     reseaux: {
@@ -66,7 +75,8 @@ export function buildAiContext(s: BusinessSnapshot, anomalies: Anomaly[], x: AiC
     },
     planning: {
       rdvAVenir: s.planity.upcoming,
-      chargeProchains7Jours: s.planning.nextDays.map((d) => ({ jour: d.day, rdvReserves: d.booked })),
+      chargeProchains7Jours: s.planning.nextDays.map((d) => ({ jour: d.day, rdvDuJour: d.appointments, rdvReservesAVenir: d.booked })),
+      rdvAujourdhui: s.planning.nextDays[0]?.appointments ?? 0,
       tauxAbsencePct8sem: pct(s.planity.noShowRate8w),
       realises8sem: s.planning.total,
       absents8sem: s.planning.noShow,

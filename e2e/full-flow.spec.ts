@@ -15,7 +15,7 @@ test("flux complet : inscription → DEMO → client → contenu → snapshot �
   await expect(page.getByRole("heading", { name: "Bonjour Nolhan." })).toBeVisible();
   await expect(page.getByText("Ton prochain move")).toBeVisible();
   await expect(page.getByText(/données DEMO/i).first()).toBeVisible();
-  await expect(page.getByText("Configuration required").first()).toBeVisible();
+  await expect(page.getByText("Configuration requise").first()).toBeVisible();
 
   // Ajout client (attribution déclarée)
   await page.goto("/clients/new");
@@ -47,7 +47,7 @@ test("flux complet : inscription → DEMO → client → contenu → snapshot �
   await page.getByLabel("Abonnés", { exact: true }).fill("2222");
   await page.getByRole("button", { name: "Ajouter le snapshot" }).click();
   await expect(page.getByText("Snapshot ajouté.")).toBeVisible();
-  await expect(page.getByText("Connected", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Connecté", { exact: true })).toHaveCount(0);
 
   // Import Planity : upload → aperçu/mapping → import
   await page.goto("/planity");
@@ -76,7 +76,7 @@ test("flux complet : inscription → DEMO → client → contenu → snapshot �
   // Rollback du premier import
   await page.goto("/planity");
   await page.locator("html[data-hydrated]").waitFor();
-  await expect(page.getByText("Connected (import)")).toBeVisible();
+  await expect(page.getByText("Connecté (import)")).toBeVisible();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Annuler cet import" }).last().click();
   await expect(page.getByText(/Import annulé/)).toBeVisible();
@@ -112,7 +112,7 @@ test("flux complet : inscription → DEMO → client → contenu → snapshot �
   await page.locator("html[data-hydrated]").waitFor();
   const first = page.locator("article").first();
   await first.getByLabel("Résultat de la mission").fill("Fait pendant la pause");
-  await first.getByRole("button", { name: "Done", exact: true }).click();
+  await first.getByRole("button", { name: "Fait", exact: true }).click();
   await expect(first.getByText("Mission mise à jour.")).toBeVisible();
 
   // Boucle d'apprentissage

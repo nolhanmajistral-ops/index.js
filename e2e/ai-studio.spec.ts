@@ -11,7 +11,7 @@ test("brief du jour, coach, Studio contenu et relances", async ({ page }) => {
   await expect(page).toHaveURL(/\/ai\?q=/);
   const assistant = page.locator("div.rounded-bl-sm");
   await expect(assistant.first()).toContainText(/brief|opportunit|Créneaux|Relances|Contenu/i, { timeout: 60_000 });
-  await expect(page.getByText(/^(IA|Mode sans IA.*)$/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/^(IA( · .+)?|Mode sans IA.*)$/).first()).toBeVisible({ timeout: 60_000 });
 
   // Question libre : une réponse différente.
   await page.getByLabel("Question au coach").fill("Comment remplir mes créneaux vides ?");

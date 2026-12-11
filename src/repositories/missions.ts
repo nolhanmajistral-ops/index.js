@@ -42,6 +42,30 @@ export async function createMissions(userId: string, date: Date, drafts: Mission
   return listMissionsForDate(userId, date);
 }
 
+/**
+ * Recalcule les missions du jour sur les données du moment (ex. après un import Planity dans la journée).
+ * - Missions déjà traitées (faites, en partie, ignorées) et missions DEMO : conservées telles quelles.
+ * - Missions encore à faire : mises à jour avec les chiffres du jour, ou retirées si elles ne s'appliquent plus.
+ * - Nouvelles missions ajoutées jusqu'à `max` au total.
+ */
+export async function syncMissionsForDate(userId: string, date: Date, drafts: MissionDraft[], max: number) {
+  const existing = await listMissionsForDate(userId, date);
+  const kept = existing.filter((m) => m.status !== "PENDING" || m.source === "DEMO");
+  const keptCodes = new Set(kept.map((m) => m.code));
+  const fresh = drafts.filter((d) => !keptCodes.has(d.code)).slice(0, Math.max(0, max - kept.length));
+  const freshCodes = new Set(fresh.map((d) => d.code));
+  const obsolete = existing.filter((m) => m.status === "PENDING" && m.source !== "DEMO" && !freshCodes.has(m.code));
+  await prisma.$transaction(async (tx) => {
+    if (obsolete.length) await tx.dailyMission.deleteMany({ where: { userId, id: { in: obsolete.map((m) => m.id) } } });
+    for (const [i, d] of fresh.entries()) {
+      const data = { rank: i + 1, title: d.title, why: d.why, action: d.action, priority: d.priority, expectedResult: d.expectedResult, dataUsed: d.dataUsed as Prisma.InputJsonValue, recommendationId: d.recommendationId ?? null };
+      await tx.dailyMission.upsert({ where: { userId_date_code: { userId, date, code: d.code } }, update: data, create: { userId, date, code: d.code, source: "MANUAL", ...data } });
+    }
+    for (const [i, m] of kept.entries()) if (m.rank !== fresh.length + i + 1) await tx.dailyMission.update({ where: { id: m.id }, data: { rank: fresh.length + i + 1 } });
+  });
+  return listMissionsForDate(userId, date);
+}
+
 export async function updateMissionStatus(userId: string, id: string, status: MissionStatus, resultNote?: string | null) {
   const r = await prisma.dailyMission.updateMany({
     where: { id, userId },

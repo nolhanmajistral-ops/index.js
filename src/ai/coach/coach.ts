@@ -34,7 +34,8 @@ export async function askCoach(userId: string, question: string, history: AIMess
   const [memories, recs, experiments, profile] = await Promise.all([MemoryEngine.summaryForContext(userId), listRecommendations(userId, 10), listExperiments(userId), getProfile(userId)]);
   const context = buildAiContext(snapshot, anomalies, {
     memories,
-    recentRecommendations: recs.map((r) => ({ action: r.action, status: r.status, outcome: r.outcome, createdAt: r.createdAt })),
+    // Seulement les recommandations sur lesquelles Nolhan a agi : une ancienne proposition peut ne plus correspondre aux données du jour.
+    recentRecommendations: recs.filter((r) => r.status !== "PROPOSED").map((r) => ({ action: r.action, status: r.status, outcome: r.outcome, createdAt: r.createdAt })),
     experiments: experiments.map((e) => ({ hypothesis: e.hypothesis, status: e.status, conclusion: e.conclusion, outcome: e.outcome })),
     nextMove: nba.primary,
     profile: profile ? { activity: profile.activity, city: profile.city } : null,

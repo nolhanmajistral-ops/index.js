@@ -17,7 +17,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
       <PageHeader
         title="Studio contenu"
         subtitle="Scripts, légendes, stories, plan de la semaine, messages : écrits avec ta voix et tes chiffres, prêts à poster."
-        action={<Badge tone={status.configured ? "ok" : "warn"}>{status.configured ? "IA connectée" : "Mode sans IA (trames à compléter)"}</Badge>}
+        action={<Badge tone={status.configured ? "ok" : "warn"}>{status.configured ? status.label : `${status.label} : trames à compléter`}</Badge>}
       />
       <StudioClient llm={status.configured} initialMode={initialMode} />
     </div>

@@ -61,6 +61,29 @@ describe("données insuffisantes", () => {
   });
 });
 
+describe("comparaisons honnêtes", () => {
+  it("semaine à date vs même moment de la semaine précédente (pas la semaine complète)", () => {
+    // NOW = vendredi 02.10 12:00Z. Semaine précédente : lundi 21.09 → vendredi 25.09 12:00Z seulement.
+    const ds = withAppointments([
+      appt("a", "2026-09-22T08:00:00Z", "Coupe", 4000), // semaine préc., avant le « même moment » : compté
+      appt("b", "2026-09-26T08:00:00Z", "Coupe", 4000), // samedi de la semaine préc. : hors comparaison
+      appt("c", "2026-09-29T08:00:00Z", "Coupe", 6000), // cette semaine
+      appt("z", "2026-08-01T08:00:00Z", "Coupe", 4000), // historique depuis août : semaine préc. couverte
+    ]);
+    const snap = buildSnapshot(ds);
+    expect(snap.revenue.prevWeekToDate.totalCents).toBe(4000);
+    expect(snap.revenue.growthWeek).toBeCloseTo(0.5);
+  });
+  it("aucune comparaison avec un mois précédent que l'historique ne couvre pas", () => {
+    // Historique qui commence ce mois-ci : le mois précédent n'est pas un « zéro », il est inconnu.
+    const ds = withAppointments([appt("a", "2026-10-01T08:00:00Z", "Coupe", 4000)]);
+    const snap = buildSnapshot(ds);
+    expect(snap.history.comparable.prevMonthToDate).toBe(false);
+    expect(snap.revenue.growthMonth).toBeNull();
+    expect(snap.revenue.avgTicketPrevMonthToDate).toBeNull();
+  });
+});
+
 describe("anomalies", () => {
   it("détecte une chute de vues et formule des causes comme hypothèses", () => {
     const weeks = lastWeeks(8, NOW);

@@ -10,7 +10,7 @@ import { InsufficientData } from "@/components/ui/empty";
 import { Chart } from "@/components/charts";
 import { CHANNEL_LABEL, CONTENT_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/labels";
 import { formatCHF, formatNumber, formatPercent } from "@/lib/money";
-import { shortDayLabel } from "@/lib/dates";
+import { formatDateFr, shortDayLabel } from "@/lib/dates";
 
 export const metadata = { title: "Analyse" };
 
@@ -34,6 +34,9 @@ export default async function AnalyticsPage() {
     return { p, n: list.length, avgViews: list.length ? list.reduce((t, c) => t + c.latest!.views, 0) / list.length : null, leads: list.reduce((t, c) => t + c.latest!.leads, 0) };
   });
   const enough = s.dataQuality.weeksOfRevenue >= 2;
+  // Mois précédent comparable seulement si l'historique couvre la même période (jamais de comparaison à un faux zéro).
+  const hasPrev = s.history.comparable.prevMonthToDate;
+  const prev = (v: number | null) => (hasPrev ? v : null);
 
   return (
     <div>
@@ -45,16 +48,19 @@ export default async function AnalyticsPage() {
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-mute"><tr><th className="font-normal">Métrique</th><th className="text-right font-normal">Actuel</th><th className="text-right font-normal">Précédent</th><th className="text-right font-normal">Évolution</th></tr></thead>
             <tbody>
-              <Row label="CA confirmé (à date)" cur={s.revenue.month.totalCents} prev={s.revenue.prevMonthToDate.totalCents} fmt={(v) => formatCHF(v)} />
-              <Row label="Panier moyen (vs mois préc. complet)" cur={s.revenue.avgTicketMonth} prev={s.revenue.avgTicketPrevMonth} fmt={(v) => formatCHF(v)} />
-              <Row label="Clients servis" cur={s.clients.month.clientsServed} prev={s.clients.prevMonthToDate.clientsServed} fmt={(v) => formatNumber(v)} />
-              <Row label="Nouveaux clients" cur={s.clients.month.newClients} prev={s.clients.prevMonthToDate.newClients} fmt={(v) => formatNumber(v)} />
-              <Row label="Taux de récurrence" cur={s.clients.month.recurrenceRate} prev={s.clients.prevMonthToDate.recurrenceRate} fmt={(v) => formatPercent(v)} />
-              <Row label="Contenus publiés" cur={s.content.publishedMonth} prev={s.content.publishedPrevMonthToDate} fmt={(v) => formatNumber(v)} />
+              <Row label="CA confirmé" cur={s.revenue.month.totalCents} prev={prev(s.revenue.prevMonthToDate.totalCents)} fmt={(v) => formatCHF(v)} />
+              <Row label="Panier moyen" cur={s.revenue.avgTicketMonth} prev={s.revenue.avgTicketPrevMonthToDate} fmt={(v) => formatCHF(v)} />
+              <Row label="Clients servis" cur={s.clients.month.clientsServed} prev={prev(s.clients.prevMonthToDate.clientsServed)} fmt={(v) => formatNumber(v)} />
+              <Row label="Nouveaux clients" cur={s.clients.month.newClients} prev={prev(s.clients.prevMonthToDate.newClients)} fmt={(v) => formatNumber(v)} />
+              <Row label="Clients déjà venus (part du mois)" cur={s.clients.month.recurrenceRate} prev={prev(s.clients.prevMonthToDate.recurrenceRate)} fmt={(v) => formatPercent(v)} />
+              <Row label="Contenus publiés" cur={s.content.publishedMonth} prev={prev(s.content.publishedPrevMonthToDate)} fmt={(v) => formatNumber(v)} />
             </tbody>
           </table>
         ) : <InsufficientData />}
-        <p className="mt-3 text-xs text-mute">Toutes les lignes comparent à durée égale (mêmes N premiers jours du mois précédent), sauf le panier moyen comparé au mois précédent complet. En début de mois, les écarts portent sur peu de jours : à interpréter avec prudence.</p>
+        <p className="mt-3 text-xs text-mute">
+          Toutes les lignes comparent à durée égale : du 1er du mois à maintenant, contre la même durée au début du mois précédent. En début de mois, les écarts portent sur peu de jours : à interpréter avec prudence.
+          {!hasPrev ? <> Ton historique commence {s.history.start ? `le ${formatDateFr(s.history.start)}` : "après cette période"} : pas de mois précédent comparable, d&apos;où les « — ».</> : null}
+        </p>
       </Card>
 
       <SectionTitle>Anomalies et tendances</SectionTitle>

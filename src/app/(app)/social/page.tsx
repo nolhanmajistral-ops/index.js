@@ -16,7 +16,7 @@ import { deleteSnapshotAction, disconnectAction, syncAction } from "./actions";
 export const metadata = { title: "Réseaux" };
 
 const MESSAGES: Record<string, string> = {
-  config: "Configuration required : l'application OAuth n'est pas configurée sur le serveur (voir docs).",
+  config: "Configuration requise : l'application OAuth n'est pas configurée sur le serveur (voir docs).",
   oauth: "Échec de la vérification OAuth (state invalide ou annulé).",
   connect: "La connexion a échoué. Réessaie ou consulte le journal.",
 };
@@ -42,7 +42,7 @@ export default async function SocialPage({ searchParams }: { searchParams: Promi
                 <ConnectionBadge status={i.status} />
               </div>
               {sum.snapshots === 0 ? (
-                <div className="mt-3"><EmptyState title="Aucune donnée disponible." status={i.status === "CONFIGURATION_REQUIRED" ? "Configuration required" : undefined}>Ajoutez un snapshot ou connectez votre compte.</EmptyState></div>
+                <div className="mt-3"><EmptyState title="Aucune donnée disponible." status={i.status === "CONFIGURATION_REQUIRED" ? "Configuration requise" : undefined}>Ajoutez un snapshot ou connectez votre compte.</EmptyState></div>
               ) : (
                 <div className="mt-4 grid grid-cols-3 gap-3">
                   <Stat label="Abonnés" value={formatNumber(sum.latestFollowers)} />

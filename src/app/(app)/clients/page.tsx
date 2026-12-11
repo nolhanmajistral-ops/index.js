@@ -3,6 +3,7 @@ import type { AcquisitionChannel } from "@prisma/client";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { listClients, visitStatsFor, clientContacts } from "@/repositories/clients";
 import { relanceMessage, whatsAppLink } from "@/domain/clients/relance";
+import { isOpenLead, leadNeedsFollowUp } from "@/domain/clients/leads";
 import { listLeads } from "@/repositories/leads";
 import { listContentOptions } from "@/repositories/contents";
 import { countPendingReviews } from "@/repositories/match-reviews";
@@ -14,7 +15,7 @@ import { EmptyState } from "@/components/ui/empty";
 import { CHANNEL_LABEL } from "@/lib/labels";
 import { acquisitionChannels } from "@/lib/validation/schemas";
 import { formatCHF, formatNumber, formatPercent } from "@/lib/money";
-import { formatDateFr } from "@/lib/dates";
+import { formatDateFr, formatMonthYear } from "@/lib/dates";
 import { LeadForm } from "./lead-form";
 import { CopyButton } from "./copy-button";
 import { leadStatusAction } from "./actions";
@@ -29,7 +30,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const [list, reviews, { snapshot: s }, leads, contents] = await Promise.all([listClients(user.id, { q: sp.q?.slice(0, 100), channel, page, pageSize: 25 }), countPendingReviews(user.id), getAnalytics(user.id), listLeads(user.id), listContentOptions(user.id)]);
   const stats = await visitStatsFor(user.id, list.items.map((c) => c.id));
   const overdueContacts = new Map((await clientContacts(user.id, s.clients.overdue.slice(0, 10).map((o) => o.clientId))).map((c) => [c.id, c]));
-  const openLeads = leads.filter((l) => l.status === "NEW" || l.status === "CONTACTED" || l.status === "BOOKED");
+  const now = s.now;
+  const openLeads = leads.filter(isOpenLead);
   const qs = (extra: Record<string, string | undefined>) => new URLSearchParams(Object.entries({ ...sp, ...extra }).filter(([, v]) => v) as [string, string][]).toString();
 
   return (
@@ -39,13 +41,13 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         <Card><Stat label="Clients" value={formatNumber(s.clients.total)} /></Card>
         <Card><Stat label="Actifs (60 j)" value={formatNumber(s.clients.month.activeClients)} /></Card>
         <Card><Stat label="Nouveaux ce mois" value={formatNumber(s.clients.month.newClients)} /></Card>
-        <Card><Stat label="Récurrence (8 sem.)" value={formatPercent(s.clients.eightWeeks.recurrenceRate)} /></Card>
-        <Card><Stat label="Fréquence moy." value={s.clients.eightWeeks.avgFrequencyDays === null ? "—" : `${Math.round(s.clients.eightWeeks.avgFrequencyDays)} j`} hint={`CA/client ${formatCHF(s.clients.eightWeeks.revenuePerClientCents)}`} /></Card>
+        <Card><Stat label="Récurrence" value={formatPercent(s.clients.allTime.recurrenceRate)} hint={`${s.clients.allTime.recurringClients} sur ${s.clients.allTime.clientsWithVisit}${s.clients.allTime.since ? ` depuis ${formatMonthYear(s.clients.allTime.since)}` : ""}${s.clients.allTime.avgFrequencyDays === null ? "" : ` · tous les ${Math.round(s.clients.allTime.avgFrequencyDays)} j`}`} /></Card>
+        <Card><Stat label="CA / client (mois)" value={formatCHF(s.clients.month.revenuePerClientCents)} hint={`${s.clients.month.clientsServed} client(s) servi(s)`} /></Card>
       </div>
 
       {s.clients.overdue.length ? (
         <>
-          <SectionTitle>À relancer</SectionTitle>
+          <SectionTitle>À relancer ({s.clients.overdue.length})</SectionTitle>
           <Card>
             <p className="mb-2 text-xs text-mute">Clients réguliers qui ont dépassé leur rythme habituel. Le bouton ouvre WhatsApp avec un message prêt : relis-le, puis envoie-le toi-même.</p>
             <ul className="divide-y divide-line text-sm">
@@ -107,7 +109,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         </Card>
       )}
 
-      <SectionTitle>Prospects (leads)</SectionTitle>
+      <SectionTitle>Prospects ouverts ({s.leads.open}){s.leads.stale ? ` · ${s.leads.stale} à relancer` : ""}</SectionTitle>
       <Card className="space-y-4">
         <LeadForm contents={contents} />
         {openLeads.length ? (
@@ -116,6 +118,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span>{l.name ?? "Prospect"} <span className="text-xs text-mute">· {CHANNEL_LABEL[l.channel]}{l.content ? ` · ${l.content.title}` : ""} · {formatDateFr(l.createdAt)}</span> {l.source === "DEMO" ? <DemoBadge /> : null}</span>
                 <span className="flex gap-1">
+                  {leadNeedsFollowUp(l, now) ? <Badge tone="warn">À relancer</Badge> : null}
                   <Badge>{{ NEW: "Nouveau", CONTACTED: "Contacté", BOOKED: "Réservé" }[l.status as "NEW"]}</Badge>
                   {(["CONTACTED", "BOOKED", "CONVERTED", "LOST"] as const).map((st) => (
                     <form key={st} action={leadStatusAction.bind(null, l.id, st)}><button className="rounded-lg px-2 py-0.5 text-xs text-mute hover:text-bone">{{ CONTACTED: "Contacté", BOOKED: "Réservé", CONVERTED: "Converti", LOST: "Perdu" }[st]}</button></form>

@@ -105,8 +105,19 @@ describe("Planning : habitudes et charge à venir", () => {
     expect(p.busiestDays[0]).toBe("mardi");
     expect(p.bySlot).toEqual({ matin: 1, midi: 0, apresMidi: 1, soir: 1 }); // heures de Zurich (UTC+2)
     expect(p.quietestDays).toEqual([]); // moins de 10 rendez-vous : pas de conclusion
-    expect(p.nextDays[0]).toEqual({ day: "vendredi", booked: 0 });
-    expect(p.nextDays[1]).toEqual({ day: "samedi", booked: 1 });
+    expect(p.nextDays[0]).toEqual({ day: "vendredi", booked: 0, appointments: 0 });
+    expect(p.nextDays[1]).toEqual({ day: "samedi", booked: 1, appointments: 1 });
+  });
+});
+
+describe("Coach : jamais « aucun rendez-vous » un jour qui en a", () => {
+  it("un rendez-vous déjà fait ce matin compte : la journée n'est pas vide", () => {
+    // NOW = vendredi 02.10 12:00Z ; rendez-vous réalisé à 08:00Z le même jour, rien d'autre de réservé.
+    const ds = withAppointments([appt("a", "2026-10-02T08:00:00Z")]);
+    const p = planningPatterns(ds.appointments, { start: new Date("2026-08-01"), end: new Date("2026-10-10") }, NOW, "Europe/Zurich");
+    expect(p.nextDays[0]).toEqual({ day: "vendredi", booked: 0, appointments: 1 });
+    const brief = deterministicAnswer("Fais-moi mon brief du jour", buildSnapshot(ds), [], null).answer;
+    expect(brief).not.toMatch(/aucun rendez-vous[^.]*vendredi/);
   });
 });
 

@@ -93,6 +93,11 @@ export function inPeriod(d: Date, p: Period): boolean {
   return d.getTime() >= p.start.getTime() && d.getTime() < p.end.getTime();
 }
 
+/** « sept. 2026 » (heure de Lausanne). */
+export function formatMonthYear(date: Date, tz = DEFAULT_TZ): string {
+  return new Intl.DateTimeFormat("fr-CH", { timeZone: tz, month: "short", year: "numeric" }).format(date);
+}
+
 /** Date civile locale "YYYY-MM-DD". */
 export function localDateKey(date: Date, tz = DEFAULT_TZ): string {
   const p = parts(date, tz);

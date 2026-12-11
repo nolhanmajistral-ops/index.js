@@ -4,19 +4,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { RichText } from "@/components/ui/rich-text";
 import { readNdjson } from "@/lib/ndjson-client";
+import { dataKeyLabel } from "@/lib/labels";
 
 interface Source { title: string; url: string }
 interface Msg { role: "user" | "assistant"; content: string; meta?: string; sources?: Source[]; data?: Record<string, unknown> }
 interface Reply { answer: string; mode: "llm" | "deterministic"; model?: string; notice?: string; sources?: Source[]; dataUsed?: Record<string, unknown> }
 type CoachEvent = { type: "text"; delta: string } | { type: "status"; status: string } | { type: "done"; reply: Reply } | { type: "error"; message: string };
 
-const STORAGE_KEY = "nolhan-os.coach.v1";
+const STORAGE_KEY = "nolhan-os.coach.v2";
+/** Jour local : la conversation repart de zéro chaque jour (une réponse d'hier peut ne plus correspondre aux données du jour). */
+const todayKey = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date());
 
 function loadMessages(): Msg[] {
   try {
+    window.localStorage.removeItem("nolhan-os.coach.v1");
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Msg[]) : [];
-    return Array.isArray(parsed) ? parsed.slice(-30) : [];
+    const parsed = raw ? (JSON.parse(raw) as { day?: string; messages?: Msg[] }) : null;
+    if (!parsed || parsed.day !== todayKey() || !Array.isArray(parsed.messages)) return [];
+    return parsed.messages.slice(-30);
   } catch {
     return [];
   }
@@ -37,7 +42,7 @@ export function CoachChat({ suggestions, llm, initialQuestion }: { suggestions: 
   useEffect(() => {
     if (!loaded.current) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-30)));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ day: todayKey(), messages: messages.slice(-30) }));
     } catch {
       /* stockage indisponible : la conversation reste en mémoire */
     }
@@ -62,7 +67,7 @@ export function CoachChat({ suggestions, llm, initialQuestion }: { suggestions: 
           } else if (e.type === "status") setStatus(e.status);
           else if (e.type === "done") {
             const r = e.reply;
-            patchLast(() => ({ role: "assistant", content: r.answer, meta: r.mode === "llm" ? "IA" : r.notice ?? "Sans IA", sources: r.sources, data: r.dataUsed }));
+            patchLast(() => ({ role: "assistant", content: r.answer, meta: r.mode === "llm" ? `IA${r.model ? ` · ${r.model}` : ""}` : r.notice ?? "Sans IA", sources: r.sources, data: r.dataUsed }));
           } else if (e.type === "error") patchLast((m) => ({ ...m, content: m.content || e.message, meta: "Erreur" }));
         });
       } catch {
@@ -102,9 +107,9 @@ export function CoachChat({ suggestions, llm, initialQuestion }: { suggestions: 
                 </ul>
               </div>
             ) : null}
-            {m.meta === "IA" || m.meta === "Erreur" ? <div className="mt-2"><Badge tone={m.meta === "IA" ? "ok" : "bad"}>{m.meta}</Badge></div> : m.meta ? <p className="mt-2 text-xs text-mute">{m.meta}</p> : null}
+            {m.meta && (m.meta.startsWith("IA") || m.meta === "Erreur") ? <div className="mt-2"><Badge tone={m.meta === "Erreur" ? "bad" : "ok"}>{m.meta}</Badge></div> : m.meta ? <p className="mt-2 text-xs text-mute">{m.meta}</p> : null}
             {m.data && Object.keys(m.data).length ? (
-              <details className="mt-2 text-xs text-mute"><summary className="cursor-pointer">Données utilisées</summary><ul className="mt-1">{Object.entries(m.data).map(([k, v]) => <li key={k}>{k} : {String(v)}</li>)}</ul></details>
+              <details className="mt-2 text-xs text-mute"><summary className="cursor-pointer">Données utilisées</summary><ul className="mt-1">{Object.entries(m.data).map(([k, v]) => <li key={k}>{dataKeyLabel(k)} : {v === null || v === undefined ? "—" : String(v)}</li>)}</ul></details>
             ) : null}
           </div>
         ))}

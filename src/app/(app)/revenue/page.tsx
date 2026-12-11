@@ -13,7 +13,7 @@ import { formatDateTimeFr, shortDayLabel, toLocalInput } from "@/lib/dates";
 import { AppointmentForm, RevenueForm } from "./forms";
 import { deleteRevenueAction, revenueReviewAction } from "./actions";
 
-export const metadata = { title: "CA" };
+export const metadata = { title: "Argent" };
 
 export default async function RevenuePage() {
   const user = await requireOnboardedUser();
@@ -34,21 +34,20 @@ export default async function RevenuePage() {
       <PageHeader title="Chiffre d'affaires" subtitle="CA confirmé = revenus dédupliqués. Les montants à vérifier ou estimés sont affichés séparément." />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card><Stat label="Aujourd'hui" value={formatCHF(r.today.totalCents)} /></Card>
-        <Card><Stat label="Semaine" value={formatCHF(r.week.totalCents)} delta={r.growthWeek} hint="vs à date" /></Card>
-        <Card><Stat label="Mois" value={formatCHF(r.month.totalCents)} delta={r.growthMonth} hint="vs à date" /></Card>
+        <Card><Stat label="Semaine" value={formatCHF(r.week.totalCents)} delta={r.growthWeek} hint="vs même moment sem. préc." /></Card>
+        <Card><Stat label="Mois" value={formatCHF(r.month.totalCents)} delta={r.growthMonth} hint="vs même moment mois préc." /></Card>
         <Card><Stat label="Année" value={formatCHF(r.year.totalCents)} /></Card>
-        <Card><Stat label="Panier moyen (mois)" value={formatCHF(r.avgTicketMonth)} hint={`mois préc. ${formatCHF(r.avgTicketPrevMonth)}`} /></Card>
+        <Card><Stat label="Panier moyen (mois)" value={formatCHF(r.avgTicketMonth)} hint={r.avgTicketPrevMonthToDate === null ? "pas de mois précédent comparable" : `même moment mois préc. ${formatCHF(r.avgTicketPrevMonthToDate)}`} /></Card>
         <Card><Stat label="CA moyen / semaine" value={formatCHF(r.averageWeekCents)} hint="8 semaines" /></Card>
-        <Card><Stat label="CA / client (mois)" value={formatCHF(s.clients.month.revenuePerClientCents)} /></Card>
+        <Card><Stat label="CA / client (mois)" value={formatCHF(s.clients.month.revenuePerClientCents)} hint={`${s.clients.month.clientsServed} client(s) servi(s)`} /></Card>
         <Card><Stat label="Prestations (mois)" value={r.servicesMonth} hint={`${r.servicesWeek} cette semaine`} /></Card>
       </div>
 
       <SectionTitle>CA du mois par source</SectionTitle>
-      <Card className="grid grid-cols-2 gap-4 md:grid-cols-5">
+      <Card className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Stat label="Planity" value={formatCHF(r.month.bySource.PLANITY)} />
         <Stat label="Manuel" value={formatCHF(r.month.bySource.MANUAL)} />
         <Stat label="DEMO" value={formatCHF(r.month.bySource.DEMO)} hint={r.month.bySource.DEMO ? "fictif" : undefined} />
-        <Stat label="Total dédupliqué" value={formatCHF(r.month.totalCents)} />
         <Stat label="À vérifier" value={formatCHF(r.month.pendingReviewCents)} hint={`${r.month.pendingReviewCount} revenu(s), non inclus`} />
         {r.month.estimatedCents ? <p className="col-span-full text-xs text-warn">Dont {formatCHF(r.month.estimatedCents)} estimé (prix catalogue utilisé faute de prix dans l&apos;export).</p> : null}
       </Card>

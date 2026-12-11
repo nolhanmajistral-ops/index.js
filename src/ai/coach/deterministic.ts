@@ -1,7 +1,7 @@
 import type { BusinessSnapshot } from "@/domain/analytics/snapshot";
 import type { Anomaly } from "@/domain/analytics/anomalies";
 import type { ActionCandidate } from "@/domain/recommendations/types";
-import { CHANNEL_LABEL, CONTENT_TYPE_LABEL, GOAL_LABEL } from "@/lib/labels";
+import { CHANNEL_LABEL, CONFIDENCE_LABEL, CONTENT_TYPE_LABEL, GOAL_LABEL } from "@/lib/labels";
 
 export type CoachIntent =
   | "brief" | "today" | "why" | "content" | "works" | "declining" | "revenue" | "basket" | "clients"
@@ -107,7 +107,8 @@ export function deterministicAnswer(q: string, s: BusinessSnapshot, anomalies: A
 
   const seed = `${normalizeQuestion(q)}|${s.now.toISOString().slice(0, 10)}`;
   const ideasBlock = (n: number) => pickN(VIDEO_IDEAS, n, seed).map((v, i) => `${i + 1}. **${v.titre}** : « ${v.accroche} » ${v.plan}`).join("\n");
-  const free = s.planning.nextDays.filter((d) => d.booked === 0).map((d) => d.day);
+  // Jours sans AUCUN rendez-vous (réservé ou déjà fait) : on n'affirme jamais qu'un jour est vide s'il a des clients.
+  const free = s.planning.nextDays.filter((d) => d.appointments === 0).map((d) => d.day);
 
   switch (intent) {
     case "general":
@@ -117,17 +118,19 @@ export function deterministicAnswer(q: string, s: BusinessSnapshot, anomalies: A
       );
     case "brief": {
       const items: string[] = [];
-      if (free.length) items.push(`**Créneaux à remplir** : aucun rendez-vous réservé ${free.slice(0, 3).join(", ")}. Poste une story « dernières places » avec 2 horaires précis.`);
+      if (free.length) items.push(`**Créneaux à remplir** : aucun rendez-vous ${free.slice(0, 3).join(", ")}. Poste une story « dernières places » avec 2 horaires précis.`);
       if (s.clients.overdue.length) items.push(`**Relances** : ${s.clients.overdue.length} client(s) régulier(s) ont dépassé leur rythme habituel. Envoie-leur un message (Clients → À relancer, bouton WhatsApp).`);
       if (s.content.publishedWeek === 0) items.push(`**Contenu** : rien publié cette semaine. Idée du jour : ${ideasBlock(1).replace(/^1\. /, "")}`);
       else if (s.content.bestFormat) items.push(`**Contenu** : ton format qui marche le mieux est ${CONTENT_TYPE_LABEL[s.content.bestFormat.type]} (score moyen ${Math.round(s.content.bestFormat.avgOverall ?? 0)}/100). Refais-en un aujourd'hui.`);
-      if (move && items.length < 3) items.push(`**Priorité du système** : ${move.action}`);
+      // Pas de doublon : la priorité du système n'est ajoutée que si elle ne répète pas un point déjà listé.
+      const repeats = move && ((move.ruleCode === "REACTIVATE_OVERDUE" && s.clients.overdue.length > 0) || (["PUBLISH_BEST_FORMAT", "FILM_BATCH"].includes(move.ruleCode) && items.some((x) => x.startsWith("**Contenu**"))) || (move.ruleCode === "REVENUE_GAP_FILL" && free.length > 0));
+      if (move && !repeats && items.length < 3) items.push(`**Priorité du système** : ${move.action}`);
       if (!items.length) return done(`${INSUFFICIENT} Ajoute tes rendez-vous dans le Planning et tes contenus publiés pour que je puisse faire ton brief.`, {}, true);
       return done(`Ton brief du jour :\n\n${items.slice(0, 3).map((x, i) => `${i + 1}. ${x}`).join("\n")}`, { joursSansRdv: free.length, clientsARelancer: s.clients.overdue.length, publiesSemaine: s.content.publishedWeek });
     }
     case "today":
-      if (!move) return done(`${INSUFFICIENT} Ajoute des rendez-vous (import Planity) et un snapshot Instagram.`, {}, true);
-      return done(`**${move.title}**\n\n${move.action}\n\n**Pourquoi :** ${move.why}\n\n**Résultat attendu :** ${move.expectedResult}\n\nConfiance : ${move.confidence}.`, move.dataUsed);
+      if (!move) return done(s.dataQuality.hasAppointments ? "Rien d'urgent dans tes données aujourd'hui : profite-en pour filmer un contenu ou relancer un client fidèle." : `${INSUFFICIENT} Ajoute tes rendez-vous dans le Planning (ou importe Planity).`, {}, !s.dataQuality.hasAppointments);
+      return done(`**${move.title}**\n\n${move.action}\n\n**Pourquoi :** ${move.why}\n\n**Résultat attendu :** ${move.expectedResult}\n\nConfiance : ${CONFIDENCE_LABEL[move.confidence] ?? "inconnue"}.`, move.dataUsed);
     case "why":
       if (!move) return done(INSUFFICIENT, {}, true);
       return done(`${move.why}\n\nCette action est prioritaire car elle est ${[move.criteria.goalLinked && "liée à un objectif", move.criteria.realData && "basée sur tes données réelles", move.criteria.measurable && "mesurable"].filter(Boolean).join(", ")}.`, move.dataUsed);
@@ -179,7 +182,7 @@ export function deterministicAnswer(q: string, s: BusinessSnapshot, anomalies: A
       if (!s.dataQuality.hasAppointments) return done(`${INSUFFICIENT} Aucun rendez-vous enregistré.`, {}, true);
       const channels = Object.entries(s.revenue.byChannelMonth).filter(([k]) => k !== "UNKNOWN").sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${CHANNEL_LABEL[k]} (${chf(v)})`);
       return done(
-        `Nouveaux clients : ${s.clients.week.newClients} cette semaine, ${s.clients.month.newClients} ce mois. Récurrence du mois : ${s.clients.month.recurrenceRate === null ? "—" : `${Math.round(s.clients.month.recurrenceRate * 100)} %`}.\n${channels.length ? `Canaux qui rapportent le plus : ${channels.join(", ")}.` : "Canaux d'acquisition encore inconnus pour la plupart des clients."}\n\nActions : ${s.clients.overdue.length ? `relancer ${s.clients.overdue.length} client(s) en retard, ` : ""}publier un contenu avec CTA Planity, et demander « Comment nous as-tu trouvé ? » à chaque nouveau client.`,
+        `Nouveaux clients : ${s.clients.week.newClients} cette semaine, ${s.clients.month.newClients} ce mois. Récurrence : ${s.clients.allTime.recurrenceRate === null ? "—" : `${Math.round(s.clients.allTime.recurrenceRate * 100)} %`} (${s.clients.allTime.recurringClients} client(s) venu(s) au moins 2 fois sur ${s.clients.allTime.clientsWithVisit}, tout l'historique).\n${channels.length ? `Canaux qui rapportent le plus : ${channels.join(", ")}.` : "Canaux d'acquisition encore inconnus pour la plupart des clients."}\n\nActions : ${s.clients.overdue.length ? `relancer ${s.clients.overdue.length} client(s) en retard, ` : ""}publier un contenu avec CTA Planity, et demander « Comment nous as-tu trouvé ? » à chaque nouveau client.`,
         { nouveauxSemaine: s.clients.week.newClients, nouveauxMois: s.clients.month.newClients, clientsEnRetard: s.clients.overdue.length },
       );
     }
@@ -215,7 +218,7 @@ export function deterministicAnswer(q: string, s: BusinessSnapshot, anomalies: A
       );
     }
     case "retention": {
-      const freq = s.clients.eightWeeks.avgFrequencyDays;
+      const freq = s.clients.allTime.avgFrequencyDays;
       return done(
         `${freq ? `Tes clients reviennent en moyenne tous les ${Math.round(freq)} jours.` : "Fréquence de retour encore inconnue (il faut au moins 2 visites par client dans le Planning)."} ${s.clients.overdue.length} client(s) régulier(s) ont dépassé leur rythme habituel.\n\nCe qui marche dans la niche :\n1. Proposer le prochain rendez-vous avant qu'il parte (« Je te mets dans 3 semaines, même heure ? »).\n2. Relance personnalisée quand il dépasse son rythme : « Salut [prénom], ça fait 5 semaines, ton dégradé doit commencer à pousser 😄 J'ai de la place [jour heure] ou [jour heure], je te bloque lequel ? »\n3. Noter dans sa fiche le sabot et ses préférences pour refaire exactement la même coupe.\n\n**Action du jour :** envoie la relance à tes clients en retard (bouton WhatsApp dans Clients).`,
         { frequenceJours: freq ? Math.round(freq) : null, clientsEnRetard: s.clients.overdue.length },

@@ -58,7 +58,7 @@ export function buildStudioContext(s: BusinessSnapshot, profile: Profile) {
   return {
     salon: { prenom: profile?.displayName ?? "Nolhan", ville: profile?.city ?? "Lausanne", instagram: profile?.instagramHandle ?? null, tiktok: profile?.tiktokHandle ?? null, reservation: profile?.usesPlanity ? "Planity (lien en bio)" : "lien en bio" },
     tarifs: s.services.map((x) => ({ prestation: x.name, prixCHF: chf(x.priceCents) })),
-    planning7ProchainsJours: s.planning.nextDays.map((d) => ({ jour: d.day, rdvReserves: d.booked })),
+    planning7ProchainsJours: s.planning.nextDays.map((d) => ({ jour: d.day, rdvDuJour: d.appointments, rdvReservesAVenir: d.booked })),
     joursLesPlusCreux8sem: s.planning.quietestDays,
     abonnes: { instagram: s.social.instagram.latestFollowers, tiktok: s.social.tiktok.latestFollowers },
     contenu: {
@@ -100,7 +100,7 @@ const NO_AI = "Trame sans IA : ajoute ta clé IA (Groq ou Anthropic) dans Render
 
 export function studioFallback(modeId: StudioModeId, inputs: Inputs, s: BusinessSnapshot, ds: AnalyticsDataset): string {
   const seed = `${modeId}|${JSON.stringify(inputs)}|${s.now.toISOString().slice(0, 10)}`;
-  const free = s.planning.nextDays.filter((d) => d.booked === 0).map((d) => d.day);
+  const free = s.planning.nextDays.filter((d) => d.appointments === 0).map((d) => d.day);
   const prices = s.services.map((x) => `${x.name} ${chf(x.priceCents)} CHF`).join(", ");
   switch (modeId) {
     case "reel": {

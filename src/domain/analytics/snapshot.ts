@@ -1,16 +1,26 @@
 import type { AnalyticsDataset } from "./dataset";
 import { averageTicketCents, completedAppointments, growth, revenueSeries, serviceMix, summarizeRevenue } from "@/domain/revenue/metrics";
-import { clientAggregates, overdueClients, revenueByChannel } from "@/domain/clients/metrics";
+import { clientAggregates, clientLoyalty, overdueClients, revenueByChannel } from "@/domain/clients/metrics";
+import { summarizeLeads } from "@/domain/clients/leads";
 import { bestContent, bestFormat, computeContentScores, formatPerformance, publishedIn } from "@/domain/content";
 import { socialSummary, weeklyFollowerSeries } from "./social";
 import { planningPatterns } from "./planning-patterns";
 import { computeGoalProgress } from "@/domain/goals/progress";
-import { lastWeeks, periodOf, previousPeriod, type Period } from "@/lib/dates";
+import { lastWeeks, periodOf, previousPeriod, startOf, type Period } from "@/lib/dates";
 import type { ScoreWeights } from "@/lib/validation/schemas";
 
+/** Même durée écoulée que la période en cours, comptée depuis le début de `prev` (comparaison « à date égale »). */
 function toDate(prev: Period, current: Period, now: Date): Period {
   const elapsed = Math.max(0, now.getTime() - current.start.getTime());
   return { start: prev.start, end: new Date(Math.min(prev.end.getTime(), prev.start.getTime() + elapsed)) };
+}
+
+/** Début de l'historique : premier rendez-vous ou premier revenu connu (début de journée locale). */
+function historyStartOf(ds: AnalyticsDataset): Date | null {
+  let min = Infinity;
+  for (const a of ds.appointments) min = Math.min(min, a.startsAt.getTime());
+  for (const r of ds.revenues) min = Math.min(min, r.occurredAt.getTime());
+  return Number.isFinite(min) ? startOf("day", new Date(min), ds.tz) : null;
 }
 
 /**
@@ -26,12 +36,21 @@ export function buildSnapshot(ds: AnalyticsDataset, weights?: ScoreWeights) {
   const prevWeek = previousPeriod("week", now, tz);
   const prevMonth = previousPeriod("month", now, tz);
   const weeks = lastWeeks(8, now, tz);
+  // Périodes en cours arrêtées à maintenant, et mêmes durées dans la période précédente (comparaisons honnêtes).
+  const weekToDate = toDate(week, week, now);
+  const monthToDate = toDate(month, month, now);
+  const prevWeekToDate = toDate(prevWeek, week, now);
+  const prevMonthToDate = toDate(prevMonth, month, now);
+  // Une période précédente n'est comparable que si l'historique la couvre (sinon on comparerait à un faux zéro).
+  const historyStart = historyStartOf(ds);
+  const covers = (p: Period) => historyStart !== null && historyStart.getTime() <= p.start.getTime();
+  const comparable = { prevWeekToDate: covers(prevWeekToDate), prevMonthToDate: covers(prevMonthToDate), prevMonth: covers(prevMonth) };
 
   const rev = {
     today: summarizeRevenue(ds.revenues, day),
-    week: summarizeRevenue(ds.revenues, week),
+    week: summarizeRevenue(ds.revenues, weekToDate),
     prevWeek: summarizeRevenue(ds.revenues, prevWeek),
-    month: summarizeRevenue(ds.revenues, month),
+    month: summarizeRevenue(ds.revenues, monthToDate),
     prevMonth: summarizeRevenue(ds.revenues, prevMonth),
     year: summarizeRevenue(ds.revenues, year),
     allTime: summarizeRevenue(ds.revenues),
@@ -44,17 +63,21 @@ export function buildSnapshot(ds: AnalyticsDataset, weights?: ScoreWeights) {
 
   return {
     now,
-    periods: { day, week, month, year, prevWeek, prevMonth, weeks },
+    periods: { day, week, month, year, prevWeek, prevMonth, weeks, weekToDate, monthToDate, prevWeekToDate, prevMonthToDate },
+    /** Début de l'historique et périodes de comparaison couvertes par les données. */
+    history: { start: historyStart, comparable },
     revenue: {
       ...rev,
       // Comparaisons "à date" : période en cours vs même durée écoulée de la période précédente.
-      prevWeekToDate: summarizeRevenue(ds.revenues, toDate(prevWeek, week, now)),
-      prevMonthToDate: summarizeRevenue(ds.revenues, toDate(prevMonth, month, now)),
-      growthWeek: growth(rev.week.totalCents, summarizeRevenue(ds.revenues, toDate(prevWeek, week, now)).totalCents),
-      growthMonth: growth(rev.month.totalCents, summarizeRevenue(ds.revenues, toDate(prevMonth, month, now)).totalCents),
+      prevWeekToDate: summarizeRevenue(ds.revenues, prevWeekToDate),
+      prevMonthToDate: summarizeRevenue(ds.revenues, prevMonthToDate),
+      // Semaine (ou mois) jusqu'à maintenant vs même durée de la précédente ; null si l'historique ne la couvre pas.
+      growthWeek: comparable.prevWeekToDate ? growth(rev.week.totalCents, summarizeRevenue(ds.revenues, prevWeekToDate).totalCents) : null,
+      growthMonth: comparable.prevMonthToDate ? growth(rev.month.totalCents, summarizeRevenue(ds.revenues, prevMonthToDate).totalCents) : null,
       averageWeekCents: weeksWithRevenue.length ? Math.round(weeksWithRevenue.reduce((s, w) => s + w.totalCents, 0) / weeksWithRevenue.length) : null,
-      avgTicketMonth: averageTicketCents(ds.revenues, ds.appointments, month),
-      avgTicketPrevMonth: averageTicketCents(ds.revenues, ds.appointments, prevMonth),
+      avgTicketMonth: averageTicketCents(ds.revenues, ds.appointments, monthToDate),
+      avgTicketPrevMonth: comparable.prevMonth ? averageTicketCents(ds.revenues, ds.appointments, prevMonth) : null,
+      avgTicketPrevMonthToDate: comparable.prevMonthToDate ? averageTicketCents(ds.revenues, ds.appointments, prevMonthToDate) : null,
       avgTicket8w: averageTicketCents(ds.revenues, ds.appointments, { start: weeks[0]!.start, end: week.end }),
       servicesWeek: completedAppointments(ds.appointments, week).length,
       servicesMonth: completedAppointments(ds.appointments, month).length,
@@ -69,8 +92,11 @@ export function buildSnapshot(ds: AnalyticsDataset, weights?: ScoreWeights) {
       prevWeek: clientAggregates(ds.appointments, ds.revenues, prevWeek, now),
       month: clientAggregates(ds.appointments, ds.revenues, month, now),
       prevMonth: clientAggregates(ds.appointments, ds.revenues, prevMonth, now),
-      prevMonthToDate: clientAggregates(ds.appointments, ds.revenues, toDate(prevMonth, month, now), now),
+      prevMonthToDate: clientAggregates(ds.appointments, ds.revenues, prevMonthToDate, now),
       eightWeeks: clientAggregates(ds.appointments, ds.revenues, { start: weeks[0]!.start, end: week.end }, now),
+      /** Récurrence, fréquence : tout l'historique chargé (imports compris). */
+      allTime: clientLoyalty(ds.appointments, now),
+      /** Clients réguliers à relancer : calculé une seule fois ici, sur tout l'historique. */
       overdue: overdueClients(ds.appointments, now),
       unknownChannelShare: ds.clients.length ? ds.clients.filter((c) => c.acquisitionChannel === "UNKNOWN" && !ds.attributions.some((a) => a.clientId === c.id && a.channel !== "UNKNOWN")).length / ds.clients.length : null,
       weeklyNew: weeks.map((w) => ({ start: w.start, ...clientAggregates(ds.appointments, ds.revenues, w, now) })),
@@ -84,7 +110,7 @@ export function buildSnapshot(ds: AnalyticsDataset, weights?: ScoreWeights) {
       publishedWeek: publishedIn(ds.contents, week).length,
       publishedPrevWeek: publishedIn(ds.contents, prevWeek).length,
       publishedMonth: publishedIn(ds.contents, month).length,
-      publishedPrevMonthToDate: publishedIn(ds.contents, toDate(prevMonth, month, now)).length,
+      publishedPrevMonthToDate: publishedIn(ds.contents, prevMonthToDate).length,
       pipeline: ds.contents.filter((c) => !c.archivedAt && ["TO_FILM", "FILMED", "TO_EDIT", "READY"].includes(c.status)).length,
       ideas: ds.contents.filter((c) => !c.archivedAt && c.status === "IDEA").length,
       lastPublishedAt: ds.contents.filter((c) => c.publishedAt && c.status === "PUBLISHED").map((c) => c.publishedAt!).sort((a, b) => b.getTime() - a.getTime())[0] ?? null,
@@ -112,11 +138,8 @@ export function buildSnapshot(ds: AnalyticsDataset, weights?: ScoreWeights) {
     /** Tarifs saisis par Nolhan (prestations actives). */
     services: ds.services,
     goals: computeGoalProgress(ds),
-    leads: {
-      open: ds.leads.filter((l) => l.status === "NEW" || l.status === "CONTACTED").length,
-      stale: ds.leads.filter((l) => l.status === "NEW" && now.getTime() - l.createdAt.getTime() > 86_400_000).length,
-      month: ds.leads.filter((l) => l.createdAt >= month.start).length,
-    },
+    /** Prospects : calculé une seule fois ici (Clients, Missions et Coach IA lisent ces nombres). */
+    leads: summarizeLeads(ds.leads, now, month.start),
     dataQuality: {
       hasAppointments: ds.appointments.length > 0,
       hasRevenue: ds.revenues.length > 0,

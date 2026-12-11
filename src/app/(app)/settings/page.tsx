@@ -55,7 +55,7 @@ export default async function SettingsPage() {
         <ul className="divide-y divide-line text-sm">
           {social.map((s) => <li key={s.platform} className="flex flex-wrap items-center justify-between gap-2 py-2"><span>{s.platform === "INSTAGRAM" ? "Instagram" : "TikTok"}</span><span className="flex items-center gap-2">{!s.configured ? <span className="text-xs text-mute">{s.missing.join(", ")}</span> : null}<ConnectionBadge status={s.status} /></span></li>)}
           <li className="flex items-center justify-between py-2"><span>Planity <span className="text-xs text-mute">(import CSV/XLSX — pas d&apos;API publique)</span></span><ConnectionBadge status={planityConnected ? "CONNECTED_IMPORT" : "CONFIGURATION_REQUIRED"} /></li>
-          <li className="flex items-center justify-between py-2"><span>Fournisseur IA</span>{ai.configured ? <Badge tone="ok">{ai.provider}</Badge> : <Badge tone="warn">Configuration required — mode déterministe</Badge>}</li>
+          <li className="flex items-center justify-between py-2"><span>Fournisseur IA</span><Badge tone={ai.configured ? "ok" : "warn"}>{ai.label}</Badge></li>
         </ul>
       </Card>
 
