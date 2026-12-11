@@ -96,7 +96,7 @@ function seededPick<T>(items: readonly T[], n: number, seed: string): T[] {
   return [...items].map((x, i) => ({ x, k: Math.imul(h ^ (i + 1), 2654435761) >>> 0 })).sort((a, b) => a.k - b.k).slice(0, n).map((o) => o.x);
 }
 
-const NO_AI = "Trame sans IA : ajoute ta clé Anthropic dans Render pour obtenir un texte entièrement rédigé à partir de ta demande.";
+const NO_AI = "Trame sans IA : ajoute ta clé IA (Groq ou Anthropic) dans Render pour obtenir un texte entièrement rédigé à partir de ta demande.";
 
 export function studioFallback(modeId: StudioModeId, inputs: Inputs, s: BusinessSnapshot, ds: AnalyticsDataset): string {
   const seed = `${modeId}|${JSON.stringify(inputs)}|${s.now.toISOString().slice(0, 10)}`;

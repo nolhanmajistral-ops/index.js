@@ -22,7 +22,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
   const status = aiStatus();
   return (
     <div>
-      <PageHeader title="Coach IA" subtitle="Ton expert barber : tes chiffres NOLHAN OS + ce qui marche en ce moment dans la niche. Jamais de chiffre inventé." action={<Badge tone={status.configured ? "ok" : "warn"}>{status.configured ? "IA connectée" : "Mode sans IA (clé Anthropic non configurée)"}</Badge>} />
+      <PageHeader title="Coach IA" subtitle="Ton expert barber : tes chiffres NOLHAN OS + ce qui marche en ce moment dans la niche. Jamais de chiffre inventé." action={<Badge tone={status.configured ? "ok" : "warn"}>{status.configured ? "IA connectée" : "Mode sans IA (clé IA non configurée)"}</Badge>} />
       <Card><CoachChat suggestions={SUGGESTED_QUESTIONS} llm={status.configured} initialQuestion={initialQuestion} /></Card>
 
       <SectionTitle>Créer du contenu</SectionTitle>

@@ -20,8 +20,10 @@ export const envSchema = z.object({
   ALLOW_REGISTRATION: booleanString(true),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   IMPORT_MAX_FILE_MB: z.coerce.number().positive().max(50).default(5),
-  AI_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["none", "anthropic"]).default("none")),
+  AI_PROVIDER: z.preprocess(emptyToUndefined, z.enum(["none", "anthropic", "groq"]).default("none")),
   ANTHROPIC_API_KEY: optionalString,
+  /** Clé API Groq (console.groq.com → API Keys), requise si AI_PROVIDER=groq. */
+  GROQ_API_KEY: optionalString,
   AI_MODEL: optionalString,
   /** Recherche web du coach et du Studio (tendances du moment, sources citées). */
   AI_WEB_SEARCH: booleanString(true),

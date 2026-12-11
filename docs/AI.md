@@ -18,7 +18,7 @@ ContextBuilder (résumé, sans PII)       src/ai/context/context-builder.ts
 PromptEngine (prompts système stables)  src/ai/prompts/system.ts (coach), src/ai/studio/methods.ts (Studio)
 Style humain (règles + nettoyage)       src/ai/style/humanize.ts
 Studio contenu                          src/ai/studio/{modes,methods,studio}.ts → /studio, /api/ai/studio
-AIProvider (interchangeable)            src/ai/providers/{types,anthropic,none,index}.ts
+AIProvider (interchangeable)            src/ai/providers/{types,groq,anthropic,none,index}.ts
 MemoryEngine                            src/ai/memory/memory-engine.ts
 ```
 
@@ -27,9 +27,19 @@ MemoryEngine                            src/ai/memory/memory-engine.ts
 | `AI_PROVIDER` | Comportement |
 |---|---|
 | `none` (défaut) | **Mode déterministe** : réponses construites par règles à partir des données réelles. Aucun appel externe. |
+| `groq` | **Gratuit.** Groq, API compatible OpenAI, appel HTTP direct (`fetch`, pas de SDK), réponse **en flux SSE** (affichage progressif). Modèle `AI_MODEL` (défaut `openai/gpt-oss-120b`), réponse plafonnée à 3 000 jetons. **Pas de recherche web** : aucune source affichée, et le prompt système interdit d'inventer tendances, sources ou chiffres externes (« à vérifier »). Un éventuel raisonnement du modèle (`<think>…</think>` ou champ séparé) n'est jamais affiché. Requiert `GROQ_API_KEY`, sinon mode sans IA. |
 | `anthropic` | Claude via le SDK officiel `@anthropic-ai/sdk`, **en flux** (affichage progressif). Modèle `AI_MODEL` (défaut `claude-opus-5-5`), effort `medium`, prompt système mis en cache, repli serveur en cas de refus (`fallbacks: "default"`). Recherche web (`web_search_20260209`, 3 recherches max, localisée à Lausanne) si `AI_WEB_SEARCH=true` : sources affichées ; si le compte la refuse, nouvelle tentative sans recherche. Requiert `ANTHROPIC_API_KEY`, sinon mode sans IA. |
 
 Ajouter un fournisseur = implémenter `AIProvider` (`isConfigured()`, `complete(request)`, optionnellement `stream(request, handlers)`) et l'enregistrer dans `getAIProvider()`. En cas d'erreur ou de refus du LLM, le coach renvoie la réponse déterministe et le signale.
+
+### Groq : limites de l'offre gratuite
+
+- **30 requêtes par minute** et **1 000 requêtes par jour**, plus une limite de jetons par minute : c'est pour elle que la réponse est plafonnée à 3 000 jetons.
+- Modèle : `openai/gpt-oss-120b`, remplaçant conseillé par Groq de `llama-3.3-70b-versatile` (retiré de l'offre gratuite en août 2026). C'est un modèle qui « réfléchit » avant de répondre : son raisonnement n'est jamais affiché, seule la réponse l'est.
+- **Pas de recherche web** : le mode Studio « Tendances » et les questions sur l'actualité donnent des bonnes pratiques durables, signalées « à vérifier », jamais des tendances inventées.
+- Limite atteinte, clé refusée ou modèle retiré : le coach et le Studio affichent la réponse sans IA et le signalent (message clair dans les logs : `Limite gratuite Groq atteinte`, `Clé Groq refusée`, `Modèle Groq indisponible`).
+- Groq peut retirer un modèle de l'offre gratuite : il suffit alors de changer `AI_MODEL` dans Render (aucun changement de code).
+- Les limites dépendent de Groq et peuvent changer : vérifier sur console.groq.com (Settings → Limits).
 
 ## Coach IA (`/ai`, `/api/ai/coach`)
 
@@ -63,9 +73,10 @@ Observation → Recommandation (persistée avec sa **baseline**) → Action (Don
 
 `AiMemory` : objectifs, préférences, formats préférés/évités, expériences, décisions, résultats. Alimentée par l'onboarding, les objectifs, les missions, les évaluations ; éditable (ajout/suppression) sur `/ai`.
 
-## Données envoyées au modèle (si `AI_PROVIDER=anthropic`)
+## Données envoyées au modèle (si `AI_PROVIDER=groq` ou `anthropic`)
 
 Uniquement le **contexte résumé** : agrégats (CA, panier moyen, nombres de clients, récurrence, mix de services, CA par canal), statuts des intégrations, titres/formats/hooks des contenus, objectifs, anomalies, prochain move, mémoire, recommandations et expériences passées, habitudes du planning (jours/tranches remplis, charge des 7 prochains jours), tarifs, contenus récents mesurés (Studio), ainsi que la question et les 8 derniers messages.
+Ces données partent chez le fournisseur choisi (Groq ou Anthropic, entreprises américaines).
 **Jamais** : noms, emails, téléphones ou notes de clients, identifiants internes, jetons, secrets. Testé dans `tests/ai.test.ts` (le payload ne contient pas les données personnelles d'un client existant).
 
 ## Garde-fous (prompt système)
@@ -76,4 +87,6 @@ Pas de chiffre inventé ; « Données insuffisantes pour conclure. » quand c'es
 
 - Sans clé, les questions hors des 17 sujets reconnus reçoivent un menu de ce que le coach sait faire, avec un résumé chiffré.
 - L'évaluation ne contrôle pas les facteurs externes (saisonnalité…).
-- Coût : facturé par Anthropic à l'usage (≈ 0,05-0,10 $ par réponse avec Opus 5.5, plus la recherche web) ; limite de 30 requêtes IA par heure et par utilisateur. Aucune clé n'est fournie.
+- Coût avec Groq : gratuit dans les limites ci-dessus. Moins précis que Claude et sans recherche web.
+- Coût avec Anthropic : facturé à l'usage (≈ 0,05-0,10 $ par réponse avec Opus 5.5, plus la recherche web).
+- Limite de l'application, quel que soit le fournisseur : 30 requêtes IA par heure et par utilisateur. Aucune clé n'est fournie.

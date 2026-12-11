@@ -5,12 +5,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import {
-  CalendarCheck, Clapperboard, Flag, LayoutDashboard, LineChart, PlusSquare, Radio, Settings, Sparkles, Target, UserPlus, Users, Wallet, Wand2,
+  CalendarCheck, Clapperboard, Flag, LayoutDashboard, LineChart, PlusSquare, Radio, Settings, Sparkles, Target, Upload, UserPlus, Users, Wallet, Wand2,
 } from "lucide-react";
 import { MOBILE_SHORTCUTS, NAV_ITEMS } from "./nav";
 import { onNavigationStart } from "./nav-transition";
 
-const ICONS = { CalendarCheck, Clapperboard, Flag, LayoutDashboard, LineChart, PlusSquare, Radio, Settings, Sparkles, Target, UserPlus, Users, Wallet, Wand2 };
+const ICONS = { CalendarCheck, Clapperboard, Flag, LayoutDashboard, LineChart, PlusSquare, Radio, Settings, Sparkles, Target, Upload, UserPlus, Users, Wallet, Wand2 };
 
 function isActive(pathname: string, href: string) {
   if (href.endsWith("/new")) return pathname === href;

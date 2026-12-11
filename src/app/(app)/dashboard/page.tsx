@@ -127,7 +127,16 @@ export default async function DashboardPage() {
         </Card>
       </div>
 
-      <SectionTitle action={<Link href="/planning" className="text-xs text-gold">Ouvrir le planning</Link>}>Planning</SectionTitle>
+      <SectionTitle
+        action={
+          <div className="flex items-center gap-3">
+            <Link href="/planity" className="text-xs text-gold">Importer Planity</Link>
+            <Link href="/planning" className="text-xs text-gold">Ouvrir le planning</Link>
+          </div>
+        }
+      >
+        Planning
+      </SectionTitle>
       <Card>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm">Rendez-vous & clients</span>

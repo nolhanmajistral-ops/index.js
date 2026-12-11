@@ -105,7 +105,7 @@ test("flux complet : inscription → DEMO → client → contenu → snapshot �
   await page.getByLabel("Question au coach").fill("Comment augmenter mon CA ?");
   await page.getByRole("button", { name: "Envoyer" }).click();
   await expect(page.getByText(/CA du mois à date/)).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Mode sans IA : ajoute ta clé Anthropic pour des réponses d'expert.")).toBeVisible();
+  await expect(page.getByText("Mode sans IA : ajoute ta clé IA (Groq ou Anthropic) pour des réponses d'expert.")).toBeVisible();
 
   // Mission → résultat
   await page.goto("/missions");
