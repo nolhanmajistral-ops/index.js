@@ -2,7 +2,7 @@ import clsx from "clsx";
 
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={clsx("card fade-in", className)} {...rest}>
+    <div className={clsx("card lift fade-in", className)} {...rest}>
       {children}
     </div>
   );

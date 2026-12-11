@@ -8,6 +8,7 @@ import { NAV_ITEMS } from "./nav";
 import { STUDIO_MODES } from "@/ai/studio/modes";
 import { THEMES } from "@/lib/theme";
 import { applyTheme } from "./theme-switcher";
+import { startNavigation } from "./nav-transition";
 
 interface Item { id: string; group: string; label: string; hint?: string; run: () => void }
 
@@ -21,7 +22,7 @@ export function CommandPalette() {
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const go = useCallback((href: string) => { setOpen(false); router.push(href); }, [router]);
+  const go = useCallback((href: string) => { setOpen(false); startNavigation(href); router.push(href); }, [router]);
 
   const items = useMemo<Item[]>(() => [
     ...NAV_ITEMS.map((n) => ({ id: `nav:${n.href}`, group: "Pages", label: n.label, run: () => go(n.href) })),

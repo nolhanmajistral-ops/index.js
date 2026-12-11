@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BottomNav, MobileMenu, SidebarLinks } from "./nav-links";
 import { CommandPalette, PaletteButton } from "./command-palette";
+import { NavTransition } from "./nav-transition";
 import { signOutAction } from "@/app/(auth)/actions";
 
 export function Logo() {
@@ -48,6 +49,7 @@ export function AppShell({ children, userName }: { children: React.ReactNode; us
       </div>
       <BottomNav />
       <CommandPalette />
+      <NavTransition />
     </div>
   );
 }
