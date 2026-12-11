@@ -1,11 +1,11 @@
-import type { Prisma, RevenueReviewStatus } from "@prisma/client";
+import type { AppointmentStatus, DataSource, Prisma, Revenue, RevenueReviewStatus } from "@prisma/client";
 import { prisma, type Tx } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { sha256Hex } from "@/lib/crypto";
 import { DAY_MS } from "@/lib/dates";
 import { planityProvider, mappingIsUsable, type ColumnMapping, type FileKind, type PlanityAppointmentRecord } from "@/providers/planity";
 import { displayName, normalizePersonName, normalizeText } from "@/datahub/normalization";
-import { appointmentDedupKey } from "@/datahub/deduplication";
+import { appointmentDedupKey, appointmentRevenueDedupKey } from "@/datahub/deduplication";
 import { matchClient, type MatchableClient, type MatchLevel } from "@/datahub/matching";
 import { attributionFromDeclaration } from "@/domain/attribution/declared";
 import { appointmentGeneratesRevenue, classifyManualRevenue } from "@/domain/revenue/ledger";
@@ -34,6 +34,14 @@ export interface ImportReport {
   estimatedRevenueCents: number;
   manualRevenueMarkedDuplicate: number;
   manualRevenueMarkedReview: number;
+  /** Rendez-vous déjà présents passés en « Annulé » par cet import. */
+  cancellationsApplied: number;
+  /** Rendez-vous déjà présents passés en « Réalisé » par cet import. */
+  completionsApplied: number;
+  /** Statut différent sur Planity, mais choisi par l'utilisateur dans l'app : conservé. */
+  statusKeptManual: number;
+  /** CA retiré par les annulations appliquées. */
+  revenueRemovedCents: number;
   matchLevels: Record<MatchLevel, number>;
   warnings: string[];
   errors: { rowNumber: number; error: string; rawValue: string; correction?: string | null }[];
@@ -59,6 +67,65 @@ const sourceKeyFor = (r: PlanityAppointmentRecord) => (r.email || r.phone ? null
 /** Fenêtre de recherche des revenus manuels autour d'un revenu importé (même règle que revenuesAround). */
 const MANUAL_WINDOW_MS = 1.5 * DAY_MS;
 
+/** Statuts Planity qui mettent à jour un rendez-vous déjà présent (les autres restent « doublon ignoré »). */
+const SYNCED_STATUSES = new Set<AppointmentStatus>(["CANCELLED", "COMPLETED"]);
+
+/** Rendez-vous déjà en base, tel que préchargé par l'import (mis à jour en mémoire au fil des lignes). */
+interface ExistingAppointment {
+  id: string;
+  source: DataSource;
+  externalId: string | null;
+  dedupKey: string;
+  status: AppointmentStatus;
+  statusSetManuallyAt: Date | null;
+  lastSyncedAt: Date | null;
+  clientId: string | null;
+  serviceId: string | null;
+  serviceName: string;
+  startsAt: Date;
+  priceCents: number;
+  revenue: Revenue | null;
+}
+
+/** Effet d'un changement de statut sur le revenu lié au rendez-vous. */
+interface StatusUpdateResult {
+  revenue: RevenueRow | null; // revenu créé (passage en réalisé)
+  removedCents: number; // revenu retiré (annulation)
+}
+
+const toRevenueRow = (r: Revenue): RevenueRow => ({
+  id: r.id,
+  amountCents: r.amountCents,
+  occurredAt: r.occurredAt,
+  source: r.source,
+  kind: r.kind,
+  clientId: r.clientId,
+  serviceId: r.serviceId,
+  appointmentId: r.appointmentId,
+  isEstimated: r.isEstimated,
+  reviewStatus: r.reviewStatus,
+});
+
+/** Revenu d'un rendez-vous existant qui passe en réalisé (mêmes règles que insertAppointmentWithRevenue). */
+function revenueDataFor(userId: string, a: ExistingAppointment, batchId: string | null, now: Date, estimated: boolean) {
+  return {
+    userId,
+    appointmentId: a.id,
+    clientId: a.clientId,
+    serviceId: a.serviceId,
+    amountCents: a.priceCents,
+    occurredAt: a.startsAt,
+    kind: "SERVICE" as const,
+    dedupKey: appointmentRevenueDedupKey(a.dedupKey),
+    label: a.serviceName,
+    source: a.source,
+    externalId: a.source === "PLANITY" && a.externalId ? `appt:${a.externalId}` : null,
+    importBatchId: batchId,
+    importedAt: now,
+    isEstimated: estimated,
+  };
+}
+
 /** Prestation telle qu'utilisée par l'import. */
 interface ServiceRef {
   id: string;
@@ -82,6 +149,8 @@ interface ImportStore {
   createReview(data: { clientId: string; candidateClientId: string; level: Exclude<MatchLevel, "CERTAIN" | "UNKNOWN">; score: number; reasons: unknown }): Promise<void>;
   createService(data: { name: string; normalizedName: string; priceCents: number; importedAt: Date }): Promise<ServiceRef>;
   createAppointment(input: AppointmentInput, dedupKey: string): Promise<{ revenue: RevenueRow | null }>;
+  /** Met à jour le statut d'un rendez-vous existant (annulé / réalisé) et son revenu ; mute `appt` en mémoire. */
+  updateAppointmentStatus(appt: ExistingAppointment, status: AppointmentStatus, opts: { now: Date; estimated: boolean }): Promise<StatusUpdateResult>;
   flagManualRevenue(manual: RevenueRow, status: RevenueReviewStatus, duplicateOfId: string, reviewNote: string): Promise<void>;
   finish(report: ImportReport, errors: ImportReport["errors"]): Promise<void>;
 }
@@ -136,6 +205,31 @@ class DbStore implements ImportStore {
     if (!res.revenue) return { revenue: null };
     await this.changes.record("Revenue", res.revenue.id, "CREATED");
     return { revenue: res.revenue };
+  }
+
+  async updateAppointmentStatus(appt: ExistingAppointment, status: AppointmentStatus, opts: { now: Date; estimated: boolean }) {
+    const previous = { status: appt.status, lastSyncedAt: appt.lastSyncedAt?.toISOString() ?? null };
+    await this.tx.appointment.update({ where: { id: appt.id }, data: { status, lastSyncedAt: opts.now } });
+    const shouldHaveRevenue = appointmentGeneratesRevenue({ status, priceCents: appt.priceCents });
+    let created: Revenue | null = null;
+    let deleted: Revenue | null = null;
+    if (shouldHaveRevenue && !appt.revenue) {
+      created = await this.tx.revenue.create({ data: revenueDataFor(this.userId, appt, this.batchId, opts.now, opts.estimated) });
+    } else if (!shouldHaveRevenue && appt.revenue) {
+      await this.tx.revenue.delete({ where: { id: appt.revenue.id } });
+      deleted = appt.revenue;
+    }
+    // Une seule entrée de journal : le rollback restaure le statut ET le revenu ensemble (voir rollback.ts).
+    await this.changes.record("Appointment", appt.id, "UPDATED", {
+      ...previous,
+      setTo: status,
+      createdRevenueId: created?.id ?? null,
+      deletedRevenue: deleted ? (JSON.parse(JSON.stringify(deleted)) as Record<string, unknown>) : null,
+    });
+    appt.status = status;
+    appt.lastSyncedAt = opts.now;
+    appt.revenue = created ?? (deleted ? null : appt.revenue);
+    return { revenue: created ? toRevenueRow(created) : null, removedCents: deleted?.amountCents ?? 0 };
   }
 
   async flagManualRevenue(manual: RevenueRow, status: RevenueReviewStatus, duplicateOfId: string, reviewNote: string) {
@@ -193,6 +287,21 @@ class SimulationStore implements ImportStore {
       },
     };
   }
+  async updateAppointmentStatus(appt: ExistingAppointment, status: AppointmentStatus, opts: { now: Date; estimated: boolean }) {
+    const shouldHaveRevenue = appointmentGeneratesRevenue({ status, priceCents: appt.priceCents });
+    let created: Revenue | null = null;
+    let removedCents = 0;
+    if (shouldHaveRevenue && !appt.revenue) {
+      const data = revenueDataFor(this.userId, appt, null, opts.now, opts.estimated);
+      created = { ...data, id: this.nextId("revenu"), reviewStatus: "OK", reviewNote: null, duplicateOfId: null, lastSyncedAt: null, sourceUpdatedAt: null, createdAt: opts.now, updatedAt: opts.now };
+    } else if (!shouldHaveRevenue && appt.revenue) {
+      removedCents = appt.revenue.amountCents;
+    }
+    appt.status = status;
+    appt.lastSyncedAt = opts.now;
+    appt.revenue = created ?? (removedCents ? null : appt.revenue);
+    return { revenue: created ? toRevenueRow(created) : null, removedCents };
+  }
   async flagManualRevenue() {}
   async finish() {}
 }
@@ -249,6 +358,10 @@ export async function runPlanityImport(
       estimatedRevenueCents: 0,
       manualRevenueMarkedDuplicate: 0,
       manualRevenueMarkedReview: 0,
+      cancellationsApplied: 0,
+      completionsApplied: 0,
+      statusKeptManual: 0,
+      revenueRemovedCents: 0,
       matchLevels: { CERTAIN: 0, PROBABLE: 0, TO_VERIFY: 0, UNKNOWN: 0 },
       warnings: [...extracted.warnings],
       errors: extracted.errors,
@@ -275,7 +388,10 @@ export async function runPlanityImport(
               { startsAt: { gte: new Date(min - DAY_MS), lt: new Date(max + DAY_MS) } },
             ],
           },
-          select: { source: true, externalId: true, dedupKey: true },
+          select: {
+            id: true, source: true, externalId: true, dedupKey: true, status: true, statusSetManuallyAt: true, lastSyncedAt: true,
+            clientId: true, serviceId: true, serviceName: true, startsAt: true, priceCents: true, revenue: true,
+          },
         })
       : [];
     const manualRows: RevenueRow[] = hasRecords
@@ -292,8 +408,31 @@ export async function runPlanityImport(
     const services = new Map<string, ServiceRef>(serviceRows.map((s) => [s.normalizedName, s]));
     const knownExternalIds = new Set(appointmentRows.filter((a) => a.source === "PLANITY" && a.externalId).map((a) => a.externalId as string));
     const knownDedupKeys = new Set(appointmentRows.map((a) => a.dedupKey));
+    // Rendez-vous déjà en base, pour mettre à jour leur statut (annulé / réalisé sur Planity).
+    const existingAppointments: ExistingAppointment[] = appointmentRows.map((a) => ({ ...a }));
+    const existingByExternalId = new Map<string, ExistingAppointment>(existingAppointments.filter((a) => a.source === "PLANITY" && a.externalId).map((a) => [a.externalId as string, a]));
+    const existingByDedupKey = new Map<string, ExistingAppointment>(existingAppointments.map((a) => [a.dedupKey, a]));
     const manualRevenues: RevenueRow[] = manualRows.map((m) => ({ ...m }));
     const resolvedInFile = new Map<string, string>(); // identité dans le fichier → clientId
+
+    /** Revenu créé par l'import : compté dans le rapport + anti double-comptage avec les saisies manuelles (±36 h). */
+    const onRevenueCreated = async (revenue: RevenueRow, estimated: boolean) => {
+      report.revenueCents += revenue.amountCents;
+      if (estimated) report.estimatedRevenueCents += revenue.amountCents;
+      const t = revenue.occurredAt.getTime();
+      for (const manual of manualRevenues) {
+        if (manual.reviewStatus !== "OK") continue;
+        const mt = manual.occurredAt.getTime();
+        if (mt < t - MANUAL_WINDOW_MS || mt >= t + MANUAL_WINDOW_MS) continue;
+        const d = classifyManualRevenue({ amountCents: manual.amountCents, occurredAt: manual.occurredAt, clientId: manual.clientId, serviceId: manual.serviceId, kind: manual.kind }, [{ ...revenue, reviewStatus: "OK" }]);
+        if (d.decision === "CREATE") continue;
+        const status: RevenueReviewStatus = d.decision === "DUPLICATE" ? "DUPLICATE_IGNORED" : "NEEDS_REVIEW";
+        await store.flagManualRevenue(manual, status, revenue.id, `Import Planity : ${d.reason}`);
+        manual.reviewStatus = status;
+        if (status === "DUPLICATE_IGNORED") report.manualRevenueMarkedDuplicate++;
+        else report.manualRevenueMarkedReview++;
+      }
+    };
 
     // ── Traitement ligne par ligne (en mémoire + écritures via le store) ─────────
     for (const r of extracted.records) {
@@ -353,8 +492,31 @@ export async function runPlanityImport(
       const previewRow = { rowNumber: r.rowNumber, date: r.startsAt.toISOString(), client: r.clientName, service: service.name, priceCents, status: r.status, outcome: "", match: level as MatchLevel | "—" };
 
       if (duplicate) {
-        report.duplicateRows++;
-        previewRow.outcome = "Doublon ignoré";
+        // Rendez-vous déjà présent : un statut explicite « annulé » ou « réalisé » sur Planity met à jour le statut,
+        // sauf si l'utilisateur a choisi lui-même le statut dans l'app (sa décision fait foi). Le client n'est jamais touché.
+        const existingAppt = (r.externalId ? existingByExternalId.get(r.externalId) : undefined) ?? existingByDedupKey.get(dedupKey);
+        const wanted = !r.statusAssumed && SYNCED_STATUSES.has(r.status) ? r.status : null;
+        if (existingAppt && wanted && existingAppt.status !== wanted) {
+          if (existingAppt.statusSetManuallyAt) {
+            report.duplicateRows++;
+            report.statusKeptManual++;
+            previewRow.outcome = "Doublon ignoré (ton statut fait foi)";
+          } else {
+            const res = await store.updateAppointmentStatus(existingAppt, wanted, { now, estimated });
+            report.revenueRemovedCents += res.removedCents;
+            if (res.revenue) await onRevenueCreated(res.revenue, estimated);
+            if (wanted === "CANCELLED") {
+              report.cancellationsApplied++;
+              previewRow.outcome = "Annulation appliquée";
+            } else {
+              report.completionsApplied++;
+              previewRow.outcome = "Passé en réalisé";
+            }
+          }
+        } else {
+          report.duplicateRows++;
+          previewRow.outcome = "Doublon ignoré";
+        }
       } else {
         const res = await store.createAppointment(
           { clientId, clientName: r.clientName, serviceId: service.id, serviceName: service.name, startsAt: r.startsAt, status: r.status, priceCents, source: "PLANITY", externalId: r.externalId, importBatchId: store.batchId, importedAt: now, notes: r.notes, revenueEstimated: estimated },
@@ -365,29 +527,12 @@ export async function runPlanityImport(
         report.importedRows++;
         previewRow.outcome = estimated ? "Importé (prix catalogue)" : "Importé";
 
-        if (res.revenue) {
-          const revenue = res.revenue;
-          report.revenueCents += revenue.amountCents;
-          if (estimated) report.estimatedRevenueCents += revenue.amountCents;
-          // Anti double-comptage avec les saisies manuelles existantes (±36 h).
-          const t = revenue.occurredAt.getTime();
-          for (const manual of manualRevenues) {
-            if (manual.reviewStatus !== "OK") continue;
-            const mt = manual.occurredAt.getTime();
-            if (mt < t - MANUAL_WINDOW_MS || mt >= t + MANUAL_WINDOW_MS) continue;
-            const d = classifyManualRevenue({ amountCents: manual.amountCents, occurredAt: manual.occurredAt, clientId: manual.clientId, serviceId: manual.serviceId, kind: manual.kind }, [{ ...revenue, reviewStatus: "OK" }]);
-            if (d.decision === "CREATE") continue;
-            const status: RevenueReviewStatus = d.decision === "DUPLICATE" ? "DUPLICATE_IGNORED" : "NEEDS_REVIEW";
-            await store.flagManualRevenue(manual, status, revenue.id, `Import Planity : ${d.reason}`);
-            manual.reviewStatus = status;
-            if (status === "DUPLICATE_IGNORED") report.manualRevenueMarkedDuplicate++;
-            else report.manualRevenueMarkedReview++;
-          }
-        }
+        if (res.revenue) await onRevenueCreated(res.revenue, estimated);
       }
       if (report.preview.length < 50) report.preview.push(previewRow);
     }
     report.skippedRows = report.errorRows;
+    if (report.statusKeptManual > 0) report.warnings.push(`${report.statusKeptManual} rendez-vous ont un autre statut sur Planity, mais tu avais choisi le statut toi-même dans l'app : ton choix est conservé.`);
     if (report.estimatedRevenueCents > 0) report.warnings.push("Certaines lignes n'ont pas de prix : le prix catalogue a été utilisé et le revenu est marqué « estimé ».");
 
     await store.finish(report, extracted.errors);
@@ -408,7 +553,7 @@ export async function runPlanityImport(
       },
       { timeout, maxWait: 10_000 },
     );
-    await audit(userId, "import.planity.completed", { entity: "ImportBatch", entityId: report.batchId ?? undefined, metadata: { imported: report.importedRows, duplicates: report.duplicateRows, errors: report.errorRows } });
+    await audit(userId, "import.planity.completed", { entity: "ImportBatch", entityId: report.batchId ?? undefined, metadata: { imported: report.importedRows, duplicates: report.duplicateRows, errors: report.errorRows, cancellations: report.cancellationsApplied, completions: report.completionsApplied } });
     await finishSyncJob(job.id, report.errorRows > 0 ? "PARTIAL" : "COMPLETED", report.importedRows, report.errorRows, { batchId: report.batchId, duplicates: report.duplicateRows });
     return report;
   } catch (e) {

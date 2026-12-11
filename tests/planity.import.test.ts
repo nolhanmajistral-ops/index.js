@@ -6,6 +6,7 @@ import { rollbackImport, runPlanityImport } from "@/datahub/import";
 import { createClient } from "@/repositories/clients";
 import { createManualRevenue } from "@/repositories/revenues";
 import { upsertService } from "@/repositories/services";
+import { setAppointmentStatus } from "@/domain/planning/service";
 
 const samples = path.join(process.cwd(), "docs", "samples");
 const NOW = new Date("2026-10-02T12:00:00Z");
@@ -145,5 +146,103 @@ describe("Import Planity — bout en bout (PostgreSQL)", () => {
     expect(r.servicesCreated.sort()).toEqual(["Coupe", "Coupe + barbe", "Transformation", "Transformation + barbe"]);
     await rollbackImport(u.id, r.batchId!);
     expect(await prisma.service.count({ where: { userId: u.id } })).toBe(0);
+  });
+});
+
+describe("Import Planity — mise à jour des statuts (annulé / réalisé)", () => {
+  const HEADER = "ID RDV;Date RDV;Heure;Prénom;Nom;E-mail;Téléphone;Prestation;Prix;Statut;Comment nous as-tu trouvé ?;Notes";
+  /** Lignes : [id, date jj/mm/aaaa, heure, statut]. Toujours le même client et la même prestation. */
+  const file = (rows: [string, string, string, string][]) =>
+    Buffer.from([HEADER, ...rows.map(([id, date, time, status]) => `${id};${date};${time};Sami;Haddad;sami.haddad@example.com;079 000 99 01;Coupe;40;${status};;`)].join("\n"), "utf8");
+  const run = (userId: string, rows: [string, string, string, string][], dryRun = false) =>
+    runPlanityImport(userId, { buffer: file(rows), kind: "csv", fileName: "statuts.csv", mimeType: "text/csv", dryRun, now: NOW });
+  const appt = (userId: string, externalId: string) =>
+    prisma.appointment.findFirstOrThrow({ where: { userId, source: "PLANITY", externalId }, include: { revenue: true } });
+
+  it("un rendez-vous annulé sur Planity passe en Annulé (revenu retiré), le client est conservé", async () => {
+    const u = await createTestUser();
+    await seedCatalog(u.id);
+    await run(u.id, [["PL-9001", "28/09/2026", "10:00", "Honoré"], ["PL-9002", "05/10/2026", "10:00", "Confirmé"]]);
+    expect((await appt(u.id, "PL-9001")).revenue).not.toBeNull();
+    const clientsBefore = await prisma.client.count({ where: { userId: u.id } });
+
+    const r = await run(u.id, [["PL-9001", "28/09/2026", "10:00", "Annulé"], ["PL-9002", "05/10/2026", "10:00", "Annulé"]]);
+    expect(r).toMatchObject({ importedRows: 0, duplicateRows: 0, cancellationsApplied: 2, completionsApplied: 0, revenueRemovedCents: 4000 });
+    const a1 = await appt(u.id, "PL-9001");
+    expect(a1.status).toBe("CANCELLED");
+    expect(a1.revenue).toBeNull();
+    expect((await appt(u.id, "PL-9002")).status).toBe("CANCELLED");
+    expect(await prisma.client.count({ where: { userId: u.id } })).toBe(clientsBefore);
+    expect(await prisma.appointment.count({ where: { userId: u.id } })).toBe(2); // rien n'est supprimé
+
+    // Réimport identique : plus rien à changer.
+    const again = await run(u.id, [["PL-9001", "28/09/2026", "10:00", "Annulé"]]);
+    expect(again).toMatchObject({ duplicateRows: 1, cancellationsApplied: 0 });
+  });
+
+  it("un rendez-vous passé en réalisé sur Planity passe en Réalisé (revenu créé)", async () => {
+    const u = await createTestUser();
+    await seedCatalog(u.id);
+    await run(u.id, [["PL-9003", "29/09/2026", "11:00", "Confirmé"]]);
+    expect((await appt(u.id, "PL-9003")).revenue).toBeNull();
+    const r = await run(u.id, [["PL-9003", "29/09/2026", "11:00", "Honoré"]]);
+    expect(r).toMatchObject({ completionsApplied: 1, cancellationsApplied: 0, revenueCents: 4000 });
+    const a = await appt(u.id, "PL-9003");
+    expect(a.status).toBe("COMPLETED");
+    expect(a.revenue?.amountCents).toBe(4000);
+  });
+
+  it("ton statut fait foi : un statut choisi dans l'app n'est jamais écrasé par Planity", async () => {
+    const u = await createTestUser();
+    await seedCatalog(u.id);
+    await run(u.id, [["PL-9004", "29/09/2026", "14:00", "Confirmé"], ["PL-9005", "29/09/2026", "15:00", "Confirmé"]]);
+    await setAppointmentStatus(u.id, (await appt(u.id, "PL-9004")).id, "COMPLETED", NOW); // confirmé à la main
+    await setAppointmentStatus(u.id, (await appt(u.id, "PL-9005")).id, "NO_SHOW", NOW); // absent, choisi à la main
+    const r = await run(u.id, [["PL-9004", "29/09/2026", "14:00", "Annulé"], ["PL-9005", "29/09/2026", "15:00", "Honoré"]]);
+    expect(r).toMatchObject({ cancellationsApplied: 0, completionsApplied: 0, statusKeptManual: 2, duplicateRows: 2 });
+    const a4 = await appt(u.id, "PL-9004");
+    expect(a4.status).toBe("COMPLETED");
+    expect(a4.revenue).not.toBeNull();
+    expect((await appt(u.id, "PL-9005")).status).toBe("NO_SHOW");
+  });
+
+  it("une ligne sans statut ne modifie jamais un rendez-vous existant", async () => {
+    const u = await createTestUser();
+    await seedCatalog(u.id);
+    await run(u.id, [["PL-9006", "29/09/2026", "16:00", "Annulé"]]);
+    const r = await run(u.id, [["PL-9006", "29/09/2026", "16:00", ""]]); // statut supposé « réalisé » (passé)
+    expect(r).toMatchObject({ duplicateRows: 1, completionsApplied: 0 });
+    expect((await appt(u.id, "PL-9006")).status).toBe("CANCELLED");
+  });
+
+  it("l'aperçu annonce les mêmes mises à jour sans rien écrire", async () => {
+    const u = await createTestUser();
+    await seedCatalog(u.id);
+    await run(u.id, [["PL-9007", "28/09/2026", "10:00", "Honoré"], ["PL-9008", "29/09/2026", "10:00", "Confirmé"]]);
+    const before = await counts(u.id);
+    const preview = await run(u.id, [["PL-9007", "28/09/2026", "10:00", "Annulé"], ["PL-9008", "29/09/2026", "10:00", "Honoré"]], true);
+    expect(preview).toMatchObject({ cancellationsApplied: 1, completionsApplied: 1, revenueRemovedCents: 4000, revenueCents: 4000 });
+    expect(await counts(u.id)).toEqual(before);
+    expect((await appt(u.id, "PL-9007")).status).toBe("COMPLETED");
+    expect((await appt(u.id, "PL-9008")).status).toBe("BOOKED");
+  });
+
+  it("le rollback restaure le statut et le revenu (même revenu), sauf si tu as changé le statut depuis", async () => {
+    const u = await createTestUser();
+    await seedCatalog(u.id);
+    await run(u.id, [["PL-9009", "28/09/2026", "10:00", "Honoré"], ["PL-9010", "29/09/2026", "10:00", "Confirmé"], ["PL-9011", "29/09/2026", "12:00", "Confirmé"]]);
+    const revenueId = (await appt(u.id, "PL-9009")).revenue!.id;
+    const r = await run(u.id, [["PL-9009", "28/09/2026", "10:00", "Annulé"], ["PL-9010", "29/09/2026", "10:00", "Honoré"], ["PL-9011", "29/09/2026", "12:00", "Annulé"]]);
+    // Changement manuel après l'import : il doit survivre au rollback.
+    await setAppointmentStatus(u.id, (await appt(u.id, "PL-9011")).id, "NO_SHOW", NOW);
+
+    await rollbackImport(u.id, r.batchId!);
+    const a9 = await appt(u.id, "PL-9009");
+    expect(a9.status).toBe("COMPLETED");
+    expect(a9.revenue?.id).toBe(revenueId);
+    const a10 = await appt(u.id, "PL-9010");
+    expect(a10.status).toBe("BOOKED");
+    expect(a10.revenue).toBeNull();
+    expect((await appt(u.id, "PL-9011")).status).toBe("NO_SHOW");
   });
 });

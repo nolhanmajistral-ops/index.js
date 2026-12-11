@@ -14,6 +14,7 @@ type Mapping = Record<string, number | null | undefined>;
 interface Report {
   totalRows: number; importedRows: number; duplicateRows: number; errorRows: number; clientsCreated: number; clientsMatched: number; reviewsCreated: number;
   servicesCreated: string[]; revenueCents: number; estimatedRevenueCents: number; manualRevenueMarkedDuplicate: number; manualRevenueMarkedReview: number;
+  cancellationsApplied?: number; completionsApplied?: number; statusKeptManual?: number; revenueRemovedCents?: number;
   matchLevels: Record<string, number>; warnings: string[]; errors: { rowNumber: number; error: string; correction?: string | null }[];
   preview: { rowNumber: number; date: string; client: string; service: string; priceCents: number | null; status: string; outcome: string; match: string }[];
   batchId: string | null;
@@ -133,6 +134,12 @@ export function ImportWizard() {
           </dl>
           {shown.estimatedRevenueCents ? <p className="text-xs text-warn">Dont {chf(shown.estimatedRevenueCents)} estimé (prix catalogue, prix absent du fichier).</p> : null}
           {shown.manualRevenueMarkedDuplicate || shown.manualRevenueMarkedReview ? <p className="text-xs text-mute">Anti double-comptage : {shown.manualRevenueMarkedDuplicate} saisie(s) manuelle(s) marquée(s) doublon, {shown.manualRevenueMarkedReview} à vérifier.</p> : null}
+          {shown.cancellationsApplied || shown.completionsApplied ? (
+            <p className="text-xs text-ok">
+              Statuts mis à jour : {shown.cancellationsApplied ?? 0} annulation(s), {shown.completionsApplied ?? 0} passage(s) en réalisé
+              {shown.revenueRemovedCents ? <> · {chf(shown.revenueRemovedCents)} retiré du CA</> : null}. Les fiches clients ne sont pas modifiées.
+            </p>
+          ) : null}
           {shown.servicesCreated.length ? <p className="text-xs text-mute">Prestations créées : {shown.servicesCreated.join(", ")}</p> : null}
           {shown.warnings.map((w) => <p key={w} className="text-xs text-warn">{w}</p>)}
           {shown.errors.length ? (

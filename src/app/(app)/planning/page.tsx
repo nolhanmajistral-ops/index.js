@@ -33,9 +33,13 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
   const week = periodOf("week", ref);
   const [appts, services, clients] = await Promise.all([listWeekAppointments(user.id, week.start, week.end), listServices(user.id, { activeOnly: true }), clientOptions(user.id)]);
 
+  // Annulés : masqués par défaut (toujours comptés dans les stats), affichables via ?annules=1.
+  const showCancelled = sp.annules === "1";
+  const cancelledCount = appts.filter((a) => a.status === "CANCELLED").length;
+  const visible = showCancelled ? appts : appts.filter((a) => a.status !== "CANCELLED");
   const days = Array.from({ length: 7 }, (_, i) => addUnits("day", week.start, i));
   const byDay = new Map<string, typeof appts>();
-  for (const a of appts) {
+  for (const a of visible) {
     const k = localDateKey(a.startsAt);
     byDay.set(k, [...(byDay.get(k) ?? []), a]);
   }
@@ -45,6 +49,8 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
   const weekKey = (d: Date) => localDateKey(d);
   const time = (d: Date) => new Intl.DateTimeFormat("fr-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" }).format(d);
   const dayLabel = (d: Date) => new Intl.DateTimeFormat("fr-CH", { timeZone: "Europe/Zurich", weekday: "short", day: "numeric", month: "short" }).format(d);
+  const keep = showCancelled ? "&annules=1" : "";
+  const weekHref = (d: Date) => `/planning?week=${weekKey(d)}${keep}`;
   const defaultDate = localDateKey(now) >= localDateKey(week.start) && now < week.end ? todayKey : localDateKey(week.start);
 
   return (
@@ -66,9 +72,9 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Link href={`/planning?week=${weekKey(addUnits("week", week.start, -1))}`} className="btn-ghost px-3 py-1.5" aria-label="Semaine précédente">←</Link>
-          <Link href="/planning" className="btn-ghost px-3 py-1.5 text-xs">Aujourd&apos;hui</Link>
-          <Link href={`/planning?week=${weekKey(addUnits("week", week.start, 1))}`} className="btn-ghost px-3 py-1.5" aria-label="Semaine suivante">→</Link>
+          <Link href={weekHref(addUnits("week", week.start, -1))} className="btn-ghost px-3 py-1.5" aria-label="Semaine précédente">←</Link>
+          <Link href={showCancelled ? "/planning?annules=1" : "/planning"} className="btn-ghost px-3 py-1.5 text-xs">Aujourd&apos;hui</Link>
+          <Link href={weekHref(addUnits("week", week.start, 1))} className="btn-ghost px-3 py-1.5" aria-label="Semaine suivante">→</Link>
         </div>
         <span className="font-display text-lg">Semaine du {dayLabel(week.start)}</span>
       </div>
@@ -80,7 +86,17 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
         <Card><Stat label="Annulés / absents" value={appts.length - done.length - booked.length} /></Card>
       </div>
 
-      <SectionTitle>Rendez-vous de la semaine</SectionTitle>
+      <SectionTitle
+        action={
+          cancelledCount || showCancelled ? (
+            <Link href={`/planning?week=${weekKey(week.start)}${showCancelled ? "" : "&annules=1"}`} className="text-xs text-gold">
+              {showCancelled ? "Masquer les annulés" : `Afficher les annulés (${cancelledCount})`}
+            </Link>
+          ) : null
+        }
+      >
+        Rendez-vous de la semaine
+      </SectionTitle>
       <div className="grid gap-2 md:grid-cols-7">
         {days.map((d) => {
           const k = localDateKey(d);

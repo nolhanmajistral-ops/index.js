@@ -40,6 +40,18 @@ Prix : `55`, `55.50`, `55,50`, `CHF 55.-`, `1'250.00`. Prix absent ⇒ prix cata
 - Doublons dans le fichier (même ID) ⇒ comptés comme doublons.
 - **Anti double-comptage avec les saisies manuelles** : si un revenu manuel existe le même jour pour le même client et le même montant, il passe en `Doublon ignoré` (le revenu Planity fait foi) ; si c'est ambigu ⇒ `À vérifier`. Ces modifications sont annulées par le rollback.
 
+## Annulations et rendez-vous réalisés (mise à jour du statut)
+
+Quand une ligne correspond à un rendez-vous **déjà présent** (même ID Planity ou même clé métier) :
+
+- statut Planity **Annulé** ⇒ le rendez-vous passe en `Annulé` (au lieu d'être ignoré comme doublon) et son revenu est retiré ;
+- statut Planity **Honoré / Réalisé** ⇒ le rendez-vous passe en `Réalisé` et son revenu est créé (même anti double-comptage que ci-dessus) ;
+- **ton statut fait foi** : si tu as choisi le statut toi-même dans l'app (boutons du Planning, carte « À confirmer »), l'import ne le change pas (compté dans « ton statut conservé ») ; revenir à « Réservé » rend la main à Planity ;
+- seuls les statuts écrits dans le fichier comptent : une ligne sans statut (statut supposé) ne modifie jamais un rendez-vous existant ; les autres statuts (Absent, Confirmé) restent « doublon ignoré » ;
+- la fiche client n'est jamais modifiée ni supprimée ; un rendez-vous annulé reste en base (stats, taux d'annulation) et est masqué par défaut dans le Planning.
+
+L'aperçu annonce exactement ces mises à jour, et le rollback les annule (statut + revenu), sauf si le statut a été changé depuis.
+
 ## Matching clients
 
 | Niveau | Règle | Effet |
@@ -53,7 +65,7 @@ Dans un même fichier, les lignes d'une même personne (même email/téléphone,
 
 ## Rollback (« Annuler cet import »)
 
-Chaque écriture est journalisée (`ImportChange`). Le rollback rejoue le journal à l'envers : supprime ce que l'import a créé (revenus, rendez-vous, revues, attributions, identifiants, clients, prestations non utilisées ailleurs) et restaure ce qu'il a modifié (statut des revenus manuels). Un import ne peut être annulé qu'une fois ; après annulation, le fichier peut être réimporté.
+Chaque écriture est journalisée (`ImportChange`). Le rollback rejoue le journal à l'envers : supprime ce que l'import a créé (revenus, rendez-vous, revues, attributions, identifiants, clients, prestations non utilisées ailleurs) et restaure ce qu'il a modifié (statut des revenus manuels, statut des rendez-vous et revenu associé — sauf si ce statut a été modifié depuis). Un import ne peut être annulé qu'une fois ; après annulation, le fichier peut être réimporté.
 
 ## Traçabilité
 

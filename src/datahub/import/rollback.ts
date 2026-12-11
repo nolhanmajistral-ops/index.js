@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { AppointmentStatus, Prisma } from "@prisma/client";
 import { prisma, type Tx } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { audit } from "@/repositories/audit";
@@ -19,8 +19,27 @@ const DELETERS: Record<string, Deleter> = {
   },
 };
 
+/** Statut d'un rendez-vous existant mis à jour par l'import (annulation / passage en réalisé), voir planity-import.ts. */
+interface AppointmentStatusChange {
+  status: AppointmentStatus;
+  lastSyncedAt: string | null;
+  setTo: AppointmentStatus;
+  createdRevenueId: string | null;
+  deletedRevenue: Prisma.RevenueUncheckedCreateInput | null;
+}
+
 const RESTORERS: Record<string, (tx: Tx, userId: string, id: string, previous: Prisma.JsonValue) => Promise<unknown>> = {
   Revenue: (tx, userId, id, previous) => tx.revenue.updateMany({ where: { id, userId }, data: previous as Prisma.RevenueUpdateManyMutationInput }),
+  Appointment: async (tx, userId, id, previous) => {
+    const p = previous as unknown as AppointmentStatusChange;
+    if (!p || typeof p !== "object" || !p.setTo) return;
+    const appt = await tx.appointment.findFirst({ where: { id, userId }, include: { revenue: true } });
+    // Statut modifié depuis l'import (par toi ou par un autre import) : on n'y touche pas, ta décision fait foi.
+    if (!appt || appt.status !== p.setTo || appt.statusSetManuallyAt) return;
+    await tx.appointment.update({ where: { id }, data: { status: p.status, lastSyncedAt: p.lastSyncedAt } });
+    if (p.createdRevenueId && appt.revenue?.id === p.createdRevenueId) await tx.revenue.delete({ where: { id: p.createdRevenueId } });
+    if (p.deletedRevenue && !appt.revenue) await tx.revenue.create({ data: { ...p.deletedRevenue, userId, appointmentId: id } });
+  },
 };
 
 /**

@@ -61,12 +61,16 @@ export async function addPlanningAppointment(userId: string, input: PlanningInpu
   return res;
 }
 
-/** Change le statut ; le revenu associé est créé (réalisé) ou retiré (annulé/absent/réservé) automatiquement. */
-export async function setAppointmentStatus(userId: string, id: string, status: AppointmentStatus) {
+/**
+ * Change le statut ; le revenu associé est créé (réalisé) ou retiré (annulé/absent/réservé) automatiquement.
+ * Un statut choisi ici fait foi : les imports Planity suivants ne l'écrasent plus.
+ * Revenir à « Réservé » annule ce choix (Planity peut de nouveau mettre le statut à jour).
+ */
+export async function setAppointmentStatus(userId: string, id: string, status: AppointmentStatus, now = new Date()) {
   const updated = await prisma.$transaction(async (tx) => {
     const appt = await tx.appointment.findFirst({ where: { id, userId }, include: { revenue: true } });
     if (!appt) return null;
-    const next = await tx.appointment.update({ where: { id }, data: { status } });
+    const next = await tx.appointment.update({ where: { id }, data: { status, statusSetManuallyAt: status === "BOOKED" ? null : now } });
     const shouldHaveRevenue = appointmentGeneratesRevenue(next);
     if (shouldHaveRevenue && !appt.revenue) {
       await tx.revenue.create({

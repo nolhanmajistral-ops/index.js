@@ -61,6 +61,17 @@ describe("Planning manuel", () => {
     expect(await prisma.revenue.count({ where: { appointmentId: id } })).toBe(1);
   });
 
+  it("un statut choisi à la main est marqué (prioritaire sur Planity) ; revenir à Réservé enlève la marque", async () => {
+    const { u, coupe } = await setup();
+    const r = await addPlanningAppointment(u.id, { clientName: "Adam Keller", serviceId: coupe.id, startsAt: new Date("2026-10-01T09:00:00Z"), status: "BOOKED" }, NOW);
+    const id = r.appointment.id;
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id } })).statusSetManuallyAt).toBeNull();
+    await setAppointmentStatus(u.id, id, "COMPLETED", NOW);
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id } })).statusSetManuallyAt).toEqual(NOW);
+    await setAppointmentStatus(u.id, id, "BOOKED", NOW);
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id } })).statusSetManuallyAt).toBeNull();
+  });
+
   it("un autre utilisateur ne peut pas modifier mon rendez-vous", async () => {
     const { u, coupe } = await setup();
     const other = await createTestUser("B");
