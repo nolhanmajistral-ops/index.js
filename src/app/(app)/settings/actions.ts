@@ -15,6 +15,7 @@ import { SCORE_WEIGHTS_KEY } from "@/domain/analytics/service";
 import { signOut } from "@/lib/auth";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { logger } from "@/lib/logger";
+import { saveFinanceSettings, setMonthlyRevenueGoal } from "@/domain/revenue/finance-service";
 
 const profileSchema = z.object({
   displayName: z.string().trim().min(1).max(80),
@@ -119,4 +120,28 @@ export async function deleteAccountAction(_p: ActionState, fd: FormData): Promis
   logger.info("account.deleted", { userId: user.id });
   await signOut({ redirectTo: "/login" });
   return { ok: true };
+}
+
+const chfField = (max: number) => z.preprocess((v) => (typeof v === "string" ? v.trim().replace(/[’'\s]/g, "").replace(",", ".") : v), z.union([z.literal(""), z.coerce.number().min(0).max(max)]));
+const financeSchema = z.object({
+  products: chfField(1_000_000),
+  provisionPct: z.preprocess((v) => (typeof v === "string" ? v.trim().replace(",", ".") : v), z.coerce.number().min(0).max(100)),
+  goal: chfField(10_000_000),
+});
+
+/** Réglages Argent : produits et consommables par mois, provision AVS / impôts, objectif de CA mensuel (vide = aucun). */
+export async function financeAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const parsed = financeSchema.safeParse(formDataToObject(fd));
+  if (!parsed.success) return { ok: false, message: "Vérifie les montants (en CHF) et le pourcentage (0 à 100)." };
+  const d = parsed.data;
+  const res = await guarded("settings.finance", async (userId) => {
+    await saveFinanceSettings(userId, { productsMonthlyCents: d.products === "" ? 0 : Math.round(d.products * 100), taxProvisionPct: d.provisionPct });
+    await setMonthlyRevenueGoal(userId, d.goal === "" ? null : Math.round(d.goal * 100));
+    await audit(userId, "settings.updated", { metadata: { section: "finance" } });
+    return { ok: true, message: "Réglages Argent enregistrés." };
+  });
+  revalidatePath("/settings");
+  revalidatePath("/revenue");
+  revalidatePath("/dashboard");
+  return res;
 }

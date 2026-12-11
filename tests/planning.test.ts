@@ -72,6 +72,18 @@ describe("Planning manuel", () => {
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id } })).statusSetManuallyAt).toBeNull();
   });
 
+  it("« Venu » enregistre le moyen de paiement ; il est conservé sans nouveau choix et effacé si le rendez-vous n'est plus réalisé", async () => {
+    const { u, coupe } = await setup();
+    const r = await addPlanningAppointment(u.id, { clientName: "Adam Keller", serviceId: coupe.id, startsAt: new Date("2026-10-01T09:00:00Z"), status: "BOOKED" }, NOW);
+    const id = r.appointment.id;
+    await setAppointmentStatus(u.id, id, "COMPLETED", NOW, "TWINT");
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id } })).paymentMethod).toBe("TWINT");
+    await setAppointmentStatus(u.id, id, "COMPLETED", NOW); // bouton ✓ du Planning : pas de nouveau choix
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id } })).paymentMethod).toBe("TWINT");
+    await setAppointmentStatus(u.id, id, "CANCELLED", NOW);
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id } })).paymentMethod).toBeNull();
+  });
+
   it("un autre utilisateur ne peut pas modifier mon rendez-vous", async () => {
     const { u, coupe } = await setup();
     const other = await createTestUser("B");

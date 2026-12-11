@@ -39,10 +39,21 @@ export async function addAppointmentAction(_p: ActionState, fd: FormData): Promi
   return res;
 }
 
-export async function statusAction(id: string, status: "BOOKED" | "COMPLETED" | "CANCELLED" | "NO_SHOW") {
-  await guarded("planning.status", async (userId) => ({ ok: Boolean(await setAppointmentStatus(userId, z.string().max(40).parse(id), z.enum(["BOOKED", "COMPLETED", "CANCELLED", "NO_SHOW"]).parse(status))) }));
+export async function statusAction(id: string, status: "BOOKED" | "COMPLETED" | "CANCELLED" | "NO_SHOW", paymentMethod?: "CASH" | "TWINT" | "CARD" | "OTHER") {
+  await guarded("planning.status", async (userId) => ({
+    ok: Boolean(
+      await setAppointmentStatus(
+        userId,
+        z.string().max(40).parse(id),
+        z.enum(["BOOKED", "COMPLETED", "CANCELLED", "NO_SHOW"]).parse(status),
+        new Date(),
+        paymentMethod === undefined ? undefined : z.enum(["CASH", "TWINT", "CARD", "OTHER"]).parse(paymentMethod),
+      ),
+    ),
+  }));
   revalidatePath("/planning");
   revalidatePath("/dashboard");
+  revalidatePath("/revenue");
 }
 
 export async function deleteAppointmentAction(id: string) {

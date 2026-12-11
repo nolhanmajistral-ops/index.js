@@ -1,4 +1,4 @@
-import type { AcquisitionChannel, AppointmentStatus } from "@prisma/client";
+import type { AcquisitionChannel, AppointmentStatus, PaymentMethod } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { normalizePersonName } from "@/datahub/normalization";
 import { appointmentRevenueDedupKey } from "@/datahub/deduplication";
@@ -67,12 +67,21 @@ export async function addPlanningAppointment(userId: string, input: PlanningInpu
  * Change le statut ; le revenu associé est créé (réalisé) ou retiré (annulé/absent/réservé) automatiquement.
  * Un statut choisi ici fait foi : les imports Planity suivants ne l'écrasent plus.
  * Revenir à « Réservé » annule ce choix (Planity peut de nouveau mettre le statut à jour).
+ * Moyen de paiement : enregistré quand il est donné avec « Réalisé » (confirmation « Venu »), conservé sinon ;
+ * effacé si le rendez-vous n'est plus réalisé.
  */
-export async function setAppointmentStatus(userId: string, id: string, status: AppointmentStatus, now = new Date()) {
+export async function setAppointmentStatus(userId: string, id: string, status: AppointmentStatus, now = new Date(), paymentMethod?: PaymentMethod | null) {
   const updated = await prisma.$transaction(async (tx) => {
     const appt = await tx.appointment.findFirst({ where: { id, userId }, include: { revenue: true } });
     if (!appt) return null;
-    const next = await tx.appointment.update({ where: { id }, data: { status, statusSetManuallyAt: status === "BOOKED" ? null : now } });
+    const next = await tx.appointment.update({
+      where: { id },
+      data: {
+        status,
+        statusSetManuallyAt: status === "BOOKED" ? null : now,
+        paymentMethod: status === "COMPLETED" ? (paymentMethod ?? appt.paymentMethod) : null,
+      },
+    });
     const shouldHaveRevenue = appointmentGeneratesRevenue(next);
     if (shouldHaveRevenue && !appt.revenue) {
       await tx.revenue.create({
@@ -86,7 +95,7 @@ export async function setAppointmentStatus(userId: string, id: string, status: A
     }
     return next;
   });
-  if (updated) await audit(userId, "appointment.status", { entity: "Appointment", entityId: id, metadata: { status } });
+  if (updated) await audit(userId, "appointment.status", { entity: "Appointment", entityId: id, metadata: { status, ...(paymentMethod ? { paymentMethod } : {}) } });
   return updated;
 }
 

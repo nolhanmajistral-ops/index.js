@@ -16,6 +16,8 @@ import { cashedIn, listToConfirm, listWeekAppointments } from "@/domain/planning
 import { cancellationRate, dedupeSameSlot, freeGaps, localMinuteOfDay, nextAppointment } from "@/domain/planning/agenda";
 import { TodayAgenda } from "@/components/domain/today-agenda";
 import { ToConfirmCard } from "@/components/domain/to-confirm";
+import { ObjectiveCard } from "@/components/domain/objective-card";
+import { objectiveFromSnapshot } from "@/domain/revenue/finance";
 
 export const metadata = { title: "Aujourd'hui" };
 
@@ -51,6 +53,7 @@ export default async function DashboardPage() {
     client: a.client ? { id: a.client.id, name: a.client.displayName } : null,
     serviceName: a.serviceName,
   }));
+  const objective = objectiveFromSnapshot(s);
   const growthIg = s.social.instagram;
   const growthTt = s.social.tiktok;
 
@@ -75,6 +78,7 @@ export default async function DashboardPage() {
       </div>
 
       <SectionTitle>Business</SectionTitle>
+      {objective ? <ObjectiveCard plan={objective} className="mb-3" /> : null}
       <div className="grid gap-3 md:grid-cols-[1fr_1.4fr]">
         <Card className="grid grid-cols-2 gap-5">
           <Stat label="CA semaine" value={formatCHF(s.revenue.week.totalCents)} delta={s.revenue.growthWeek} hint="vs même moment sem. préc." />

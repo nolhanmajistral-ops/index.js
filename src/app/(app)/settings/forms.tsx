@@ -5,7 +5,7 @@ import type { ActionState } from "@/lib/actions";
 import type { ScoreWeights } from "@/lib/validation/schemas";
 import { Field, TextInput } from "@/components/ui/field";
 import { FormMessage, SubmitButton } from "@/components/ui/form";
-import { deleteAccountAction, deleteDemoAction, profileAction, resetDemoAction, retentionAction, serviceAction, weightsAction } from "./actions";
+import { deleteAccountAction, deleteDemoAction, financeAction, profileAction, resetDemoAction, retentionAction, serviceAction, weightsAction } from "./actions";
 
 export function ProfileForm({ p }: { p: { displayName: string; activity: string; city: string; instagramHandle: string | null; tiktokHandle: string | null; weeklyHoursAvailable: number | null; dataRetentionMonths: number } }) {
   const [state, action] = useActionState<ActionState, FormData>(profileAction, {});
@@ -82,6 +82,26 @@ export function DeleteAccountForm() {
       <input name="confirm" className="input max-w-48" placeholder="Tape SUPPRIMER" aria-label="Confirmation" />
       <SubmitButton variant="danger" pendingText="Suppression…">Supprimer mon compte et toutes mes données</SubmitButton>
       <FormMessage state={state} />
+    </form>
+  );
+}
+
+const chfInput = (cents: number | null) => (cents === null ? "" : String(cents / 100));
+
+export function FinanceForm({ productsMonthlyCents, taxProvisionPct, goalCents }: { productsMonthlyCents: number; taxProvisionPct: number; goalCents: number | null }) {
+  const [state, action] = useActionState<ActionState, FormData>(financeAction, {});
+  return (
+    <form action={action} className="grid gap-3 sm:grid-cols-3">
+      <Field label="Produits et consommables (CHF / mois)" name="products" hint="Déduits du CA du mois. Pas de loyer ni d'abonnements.">
+        <TextInput name="products" inputMode="decimal" placeholder="0" defaultValue={productsMonthlyCents ? chfInput(productsMonthlyCents) : ""} />
+      </Field>
+      <Field label="Provision AVS et impôts (%)" name="provisionPct" hint="Part du net à mettre de côté. Par défaut 25 %.">
+        <TextInput name="provisionPct" type="number" step="0.5" min={0} max={100} required defaultValue={taxProvisionPct} />
+      </Field>
+      <Field label="Objectif de CA mensuel (CHF)" name="goal" hint="Optionnel : laisse vide pour ne rien afficher.">
+        <TextInput name="goal" inputMode="decimal" placeholder="Aucun" defaultValue={chfInput(goalCents)} />
+      </Field>
+      <div className="flex items-center gap-3 sm:col-span-3"><SubmitButton pendingText="…">Enregistrer</SubmitButton><FormMessage state={state} /></div>
     </form>
   );
 }

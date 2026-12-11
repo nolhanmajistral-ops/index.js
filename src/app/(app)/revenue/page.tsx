@@ -11,20 +11,33 @@ import { formatCHF } from "@/lib/money";
 import { CHANNEL_LABEL, SOURCE_LABEL } from "@/lib/labels";
 import { formatDateTimeFr, shortDayLabel, toLocalInput } from "@/lib/dates";
 import { AppointmentForm, RevenueForm } from "./forms";
+import Link from "next/link";
+import { getFinanceSettings, revenueByPaymentMethod } from "@/domain/revenue/finance-service";
+import { monthNet, objectiveFromSnapshot, PAYMENT_METHOD_LABEL } from "@/domain/revenue/finance";
+import { ObjectiveCard } from "@/components/domain/objective-card";
+import { formatMonthYear, localDateKey } from "@/lib/dates";
 import { deleteRevenueAction, revenueReviewAction } from "./actions";
 
 export const metadata = { title: "Argent" };
 
 export default async function RevenuePage() {
   const user = await requireOnboardedUser();
-  const [{ snapshot: s }, recent, review, services, clients] = await Promise.all([
+  const [{ snapshot: s }, recent, review, services, clients, finance] = await Promise.all([
     getAnalytics(user.id),
     listRevenues(user.id, { take: 30 }),
     listRevenues(user.id, { status: "NEEDS_REVIEW", take: 50 }),
     listServices(user.id, { activeOnly: true }),
     clientOptions(user.id),
+    getFinanceSettings(user.id),
   ]);
   const r = s.revenue;
+  const net = monthNet(r.month.totalCents, finance);
+  const objective = objectiveFromSnapshot(s);
+  const payments = await revenueByPaymentMethod(user.id, s.periods.month.start, s.periods.month.end);
+  const paymentRows = (["CASH", "TWINT", "CARD", "OTHER", "NONE"] as const).map((k) => ({ k, cents: payments[k] ?? 0 })).filter((p) => p.cents > 0 || p.k !== "NONE");
+  const paymentTotal = paymentRows.reduce((t, p) => t + p.cents, 0);
+  const monthKey = localDateKey(s.now).slice(0, 7);
+  const prevMonthKey = localDateKey(s.periods.prevMonth.start).slice(0, 7);
   const now = toLocalInput(new Date());
   const svc = services.map((x) => ({ id: x.id, name: x.name, priceCents: x.priceCents }));
   const cl = clients.map((c) => ({ id: c.id, name: c.displayName }));
@@ -42,6 +55,40 @@ export default async function RevenuePage() {
         <Card><Stat label="CA / client (mois)" value={formatCHF(s.clients.month.revenuePerClientCents)} hint={`${s.clients.month.clientsServed} client(s) servi(s)`} /></Card>
         <Card><Stat label="Prestations (mois)" value={r.servicesMonth} hint={`${r.servicesWeek} cette semaine`} /></Card>
       </div>
+
+      <SectionTitle>Ce mois-ci</SectionTitle>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Card>
+          <dl className="space-y-2 text-sm">
+            <div className="flex justify-between"><dt className="text-mute">CA du mois (confirmé)</dt><dd className="tabular-nums">{formatCHF(net.revenueCents)}</dd></div>
+            <div className="flex justify-between"><dt className="text-mute">− Produits et consommables</dt><dd className="tabular-nums">{formatCHF(net.productsCents)}</dd></div>
+            <div className="flex justify-between border-t border-line pt-2 font-semibold"><dt>Net estimé après produits</dt><dd className="tabular-nums">{formatCHF(net.netCents)}</dd></div>
+            <div className="flex justify-between"><dt className="text-mute">À mettre de côté AVS et impôts ({net.provisionPct} %)</dt><dd className="tabular-nums text-warn">{formatCHF(net.provisionCents)}</dd></div>
+            <div className="flex justify-between border-t border-line pt-2"><dt className="text-mute">Reste après provision</dt><dd className="tabular-nums">{formatCHF(net.availableCents)}</dd></div>
+          </dl>
+          <p className="mt-3 text-xs text-mute">
+            Estimation : produits {finance.productsMonthlyCents ? "selon ton montant mensuel" : "non renseignés"}, provision calculée sur le net (pas sur le CA). Pas de loyer ni d&apos;abonnements.{" "}
+            <Link href="/settings#argent" className="text-gold">Modifier dans Réglages</Link>
+          </p>
+        </Card>
+        <Card>
+          <div className="mb-2 flex items-baseline justify-between"><span className="text-sm text-soft">CA du mois par moyen de paiement</span><span className="text-xs text-mute">{formatMonthYear(s.now)}</span></div>
+          <ul className="space-y-2 text-sm">
+            {paymentRows.map((p) => (
+              <li key={p.k}>
+                <div className="flex justify-between"><span className={p.k === "NONE" ? "text-mute" : ""}>{PAYMENT_METHOD_LABEL[p.k]}</span><span className="tabular-nums text-soft">{formatCHF(p.cents)}</span></div>
+                <div className="mt-1 h-1.5 rounded-full bg-ink-3"><div className="h-full rounded-full bg-[var(--color-chart)]" style={{ width: `${paymentTotal ? (p.cents / paymentTotal) * 100 : 0}%` }} /></div>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-mute">Le moyen de paiement se choisit en confirmant « Venu » sur Aujourd&apos;hui. Les autres encaissements sont « Non renseigné ».</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <a href={`/api/export/compta?mois=${monthKey}`} className="btn-ghost px-3 py-1.5 text-xs">Export comptable CSV · {formatMonthYear(s.now)}</a>
+            <a href={`/api/export/compta?mois=${prevMonthKey}`} className="btn-ghost px-3 py-1.5 text-xs">{formatMonthYear(s.periods.prevMonth.start)}</a>
+          </div>
+        </Card>
+      </div>
+      {objective ? <ObjectiveCard plan={objective} className="mt-3" /> : null}
 
       <SectionTitle>CA du mois par source</SectionTitle>
       <Card className="grid grid-cols-2 gap-4 md:grid-cols-4">

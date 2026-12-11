@@ -55,6 +55,13 @@ enum AppointmentStatus {
   NO_SHOW
 }
 
+enum PaymentMethod {
+  CASH
+  TWINT
+  CARD
+  OTHER
+}
+
 enum RevenueKind {
   SERVICE
   PRODUCT
@@ -399,6 +406,8 @@ model Appointment {
   sourceUpdatedAt DateTime?
   /// Statut choisi par l'utilisateur dans l'app (Planning, carte À confirmer) : un import Planity ne l'écrase jamais.
   statusSetManuallyAt DateTime?
+  /// Moyen de paiement, choisi à la confirmation « Venu » (Espèces, TWINT, Carte, Autre).
+  paymentMethod   PaymentMethod?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 

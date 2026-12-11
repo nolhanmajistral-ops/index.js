@@ -11,7 +11,8 @@ import { Badge, ConnectionBadge } from "@/components/ui/badge";
 import { formatCHF } from "@/lib/money";
 import { formatDateTimeFr } from "@/lib/dates";
 import { ACTIVITY_LABEL } from "@/lib/activity";
-import { DeleteAccountForm, DemoForms, ProfileForm, RetentionForm, ServiceForm, WeightsForm } from "./forms";
+import { DeleteAccountForm, DemoForms, FinanceForm, ProfileForm, RetentionForm, ServiceForm, WeightsForm } from "./forms";
+import { getFinanceSettings, getMonthlyRevenueGoal } from "@/domain/revenue/finance-service";
 import { toggleServiceAction } from "./actions";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 
@@ -19,7 +20,7 @@ export const metadata = { title: "Réglages" };
 
 export default async function SettingsPage() {
   const user = await requireOnboardedUser();
-  const [profile, services, logs, weights, social, batches] = await Promise.all([getProfile(user.id), listServices(user.id), listAuditLogs(user.id, 30), getScoreWeights(user.id), socialIntegrationStatus(user.id), listImportBatches(user.id, 50)]);
+  const [profile, services, logs, weights, social, batches, finance, goalCents] = await Promise.all([getProfile(user.id), listServices(user.id), listAuditLogs(user.id, 30), getScoreWeights(user.id), socialIntegrationStatus(user.id), listImportBatches(user.id, 50), getFinanceSettings(user.id), getMonthlyRevenueGoal(user.id)]);
   const ai = aiStatus();
   const planityConnected = batches.some((b) => b.provider === "PLANITY" && b.status === "COMPLETED");
   return (
@@ -33,6 +34,11 @@ export default async function SettingsPage() {
 
       <SectionTitle>Profil</SectionTitle>
       <Card>{profile ? <ProfileForm p={profile} /> : null}</Card>
+
+      <SectionTitle id="argent">Argent</SectionTitle>
+      <Card>
+        <FinanceForm productsMonthlyCents={finance.productsMonthlyCents} taxProvisionPct={finance.taxProvisionPct} goalCents={goalCents} />
+      </Card>
 
       <SectionTitle>Tarifs</SectionTitle>
       <Card className="space-y-4">
