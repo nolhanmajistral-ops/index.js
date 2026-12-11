@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { AcquisitionChannel } from "@prisma/client";
 import { requireOnboardedUser } from "@/lib/auth/session";
-import { listClients, visitStatsFor, clientContacts } from "@/repositories/clients";
+import { listClientRows, visitStatsFor, clientContacts } from "@/repositories/clients";
+import { byLastVisitDesc, clientVisitSummaries } from "@/domain/clients/metrics";
 import { relanceMessage, whatsAppLink } from "@/domain/clients/relance";
 import { isOpenLead, leadNeedsFollowUp } from "@/domain/clients/leads";
 import { listLeads } from "@/repositories/leads";
@@ -27,8 +28,21 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const channel = acquisitionChannels.includes(sp.channel as AcquisitionChannel) ? (sp.channel as AcquisitionChannel) : undefined;
   const page = Math.max(1, Number(sp.page) || 1);
-  const [list, reviews, { snapshot: s }, leads, contents] = await Promise.all([listClients(user.id, { q: sp.q?.slice(0, 100), channel, page, pageSize: 25 }), countPendingReviews(user.id), getAnalytics(user.id), listLeads(user.id), listContentOptions(user.id)]);
-  const stats = await visitStatsFor(user.id, list.items.map((c) => c.id));
+  const cat = (["nouveaux", "reguliers", "a-relancer"] as const).find((c) => c === sp.cat) ?? "tous";
+  const PAGE_SIZE = 25;
+  const [rows, reviews, { snapshot: s, ds }, leads, contents] = await Promise.all([listClientRows(user.id, { q: sp.q?.slice(0, 100), channel }), countPendingReviews(user.id), getAnalytics(user.id), listLeads(user.id), listContentOptions(user.id)]);
+  // Catégories sur tout l'historique (mêmes données et même règle « À relancer » que le reste de l'app).
+  const summaries = clientVisitSummaries(ds.appointments, s.now);
+  const all = rows.map((c) => ({ ...c, name: c.displayName, v: summaries.get(c.id) ?? null, lastVisit: summaries.get(c.id)?.lastVisit ?? null })).sort(byLastVisitDesc);
+  const groups = {
+    tous: all,
+    nouveaux: all.filter((c) => c.v?.category === "NEW"),
+    reguliers: all.filter((c) => c.v?.category === "REGULAR"),
+    "a-relancer": all.filter((c) => c.v?.toRelance),
+  };
+  const filtered = groups[cat];
+  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const stats = await visitStatsFor(user.id, pageItems.map((c) => c.id));
   const overdueContacts = new Map((await clientContacts(user.id, s.clients.overdue.slice(0, 10).map((o) => o.clientId))).map((c) => [c.id, c]));
   const now = s.now;
   const openLeads = leads.filter(isOpenLead);
@@ -36,12 +50,18 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div>
-      <PageHeader title="Clients" subtitle="CRM, récurrence et attribution." action={<><Link href="/clients/review" className="btn-ghost">À vérifier {reviews ? <Badge tone="warn">{reviews}</Badge> : null}</Link><Link href="/clients/new" className="btn-primary">Ajouter un client</Link></>} />
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Card><Stat label="Clients" value={formatNumber(s.clients.total)} /></Card>
-        <Card><Stat label="Actifs (60 j)" value={formatNumber(s.clients.month.activeClients)} /></Card>
-        <Card><Stat label="Nouveaux ce mois" value={formatNumber(s.clients.month.newClients)} /></Card>
-        <Card><Stat label="Récurrence" value={formatPercent(s.clients.allTime.recurrenceRate)} hint={`${s.clients.allTime.recurringClients} sur ${s.clients.allTime.clientsWithVisit}${s.clients.allTime.since ? ` depuis ${formatMonthYear(s.clients.allTime.since)}` : ""}${s.clients.allTime.avgFrequencyDays === null ? "" : ` · tous les ${Math.round(s.clients.allTime.avgFrequencyDays)} j`}`} /></Card>
+      <PageHeader title="Clients" subtitle="Nouveaux, réguliers, à relancer, et d'où viennent tes clients." action={<><Link href="/clients/review" className="btn-ghost">À vérifier {reviews ? <Badge tone="warn">{reviews}</Badge> : null}</Link><Link href="/clients/new" className="btn-primary">Ajouter un client</Link></>} />
+      <Card className="mb-3">
+        <Stat
+          label="Taux de retour"
+          value={formatPercent(s.clients.allTime.recurrenceRate)}
+          hint={`${s.clients.allTime.recurringClients} client(s) revenu(s) une 2e fois sur ${s.clients.allTime.clientsWithVisit} venu(s) une 1re fois${s.clients.allTime.since ? `, depuis ${formatMonthYear(s.clients.allTime.since)}` : ""}${s.clients.allTime.avgFrequencyDays === null ? "" : ` · retour moyen tous les ${Math.round(s.clients.allTime.avgFrequencyDays)} j`}`}
+        />
+      </Card>
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Card><Stat label="Nouveaux" value={formatNumber(groups.nouveaux.length)} hint="1 visite" /></Card>
+        <Card><Stat label="Réguliers" value={formatNumber(groups.reguliers.length)} hint="2 visites et plus" /></Card>
+        <Card><Stat label="À relancer" value={formatNumber(groups["a-relancer"].length)} hint="réguliers absents depuis 5 sem." /></Card>
         <Card><Stat label="CA / client (mois)" value={formatCHF(s.clients.month.revenuePerClientCents)} hint={`${s.clients.month.clientsServed} client(s) servi(s)`} /></Card>
       </div>
 
@@ -49,7 +69,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         <>
           <SectionTitle>À relancer ({s.clients.overdue.length})</SectionTitle>
           <Card>
-            <p className="mb-2 text-xs text-mute">Clients réguliers qui ont dépassé leur rythme habituel. Le bouton ouvre WhatsApp avec un message prêt : relis-le, puis envoie-le toi-même.</p>
+            <p className="mb-2 text-xs text-mute">Clients venus au moins 2 fois et pas revenus depuis 5 semaines ou plus (sans rendez-vous réservé). Le bouton ouvre WhatsApp avec un message prêt : relis-le, puis envoie-le toi-même.</p>
             <ul className="divide-y divide-line text-sm">
               {s.clients.overdue.slice(0, 10).map((o) => {
                 const contact = overdueContacts.get(o.clientId);
@@ -59,7 +79,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                   <li key={o.clientId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <div className="min-w-0">
                       <Link href={`/clients/${o.clientId}`} className="font-medium">{contact?.displayName ?? "Client"}</Link>
-                      <div className="text-xs text-mute">{o.daysSince} j sans visite · habituellement tous les {o.usualInterval} j</div>
+                      <div className="text-xs text-mute">{o.daysSince} j sans visite · {o.visits} visites · habituellement tous les {o.usualInterval} j</div>
                     </div>
                     {wa ? (
                       <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-primary px-3 py-1.5 text-xs">Relancer sur WhatsApp</a>
@@ -74,27 +94,46 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         </>
       ) : null}
 
-      <SectionTitle>Tous les clients</SectionTitle>
+      <SectionTitle>Clients</SectionTitle>
+      <nav aria-label="Catégories de clients" className="mb-3 flex flex-wrap gap-2">
+        {([["tous", "Tous"], ["nouveaux", "Nouveaux"], ["reguliers", "Réguliers"], ["a-relancer", "À relancer"]] as const).map(([k, label]) => (
+          <Link
+            key={k}
+            href={`/clients?${qs({ cat: k === "tous" ? undefined : k, page: undefined })}`}
+            aria-current={cat === k ? "page" : undefined}
+            className={cat === k ? "rounded-full bg-bone px-3 py-1.5 text-xs font-medium text-ink" : "rounded-full border border-line-2 px-3 py-1.5 text-xs text-soft hover:text-bone"}
+          >
+            {label} ({groups[k].length})
+          </Link>
+        ))}
+      </nav>
       <form className="card mb-3 grid gap-2 sm:grid-cols-[1fr_200px_auto]" role="search">
+        {cat !== "tous" ? <input type="hidden" name="cat" value={cat} /> : null}
         <input name="q" defaultValue={sp.q} className="input" placeholder="Nom, email ou téléphone exact…" aria-label="Recherche client" />
         <select name="channel" defaultValue={channel ?? ""} className="input" aria-label="Source"><option value="">Toutes sources</option>{acquisitionChannels.map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}</select>
         <button className="btn-ghost">Rechercher</button>
       </form>
-      {list.items.length === 0 ? (
-        <EmptyState title="Aucun client" href="/clients/new" cta="Ajouter un client" />
+      {pageItems.length === 0 ? (
+        cat === "tous" ? <EmptyState title="Aucun client" href="/clients/new" cta="Ajouter un client" /> : <Card><p className="text-sm text-mute">Aucun client dans cette catégorie.</p></Card>
       ) : (
         <Card className="p-0 md:p-0">
           <ul className="divide-y divide-line">
-            {list.items.map((c) => {
+            {pageItems.map((c) => {
               const st = stats.get(c.id);
+              const v = c.v;
               return (
                 <li key={c.id}>
                   <Link href={`/clients/${c.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-ink-3/40">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 font-medium">{c.displayName}{c.source === "DEMO" ? <DemoBadge /> : null}</div>
-                      <div className="text-xs text-mute">{CHANNEL_LABEL[c.acquisitionChannel]} · {st?.visits ?? 0} visite(s){st?.lastVisit ? ` · dernière ${formatDateFr(st.lastVisit)}` : ""}</div>
+                      <div className="text-xs text-mute">
+                        {CHANNEL_LABEL[c.acquisitionChannel]} ·{" "}
+                        {!v ? "aucune visite" : v.category === "NEW" ? `1er passage le ${formatDateFr(v.firstVisit!)}` : `${v.visits} visites · dernière le ${formatDateFr(v.lastVisit!)}`}
+                        {v?.toRelance ? ` · ${v.daysSince} j sans visite` : ""}
+                      </div>
                     </div>
-                    {st && st.visits >= 2 ? <Badge tone="gold">Récurrent</Badge> : st?.visits === 1 ? <Badge>Nouveau</Badge> : null}
+                    {v?.toRelance ? <Badge tone="warn">À relancer</Badge> : null}
+                    {v?.category === "REGULAR" ? <Badge tone="gold">Régulier</Badge> : v?.category === "NEW" ? <Badge>Nouveau</Badge> : null}
                     <span className="w-24 text-right text-sm tabular-nums text-soft">{formatCHF(st?.revenueCents ?? 0)}</span>
                   </Link>
                 </li>
@@ -103,8 +142,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           </ul>
           <div className="flex justify-between px-4 py-3 text-sm">
             {page > 1 ? <Link className="text-gold" href={`/clients?${qs({ page: String(page - 1) })}`}>← Précédent</Link> : <span />}
-            <span className="text-mute">{list.total} clients</span>
-            {page * list.pageSize < list.total ? <Link className="text-gold" href={`/clients?${qs({ page: String(page + 1) })}`}>Suivant →</Link> : <span />}
+            <span className="text-mute">{filtered.length} client{filtered.length > 1 ? "s" : ""} · tri : dernière visite</span>
+            {page * PAGE_SIZE < filtered.length ? <Link className="text-gold" href={`/clients?${qs({ page: String(page + 1) })}`}>Suivant →</Link> : <span />}
           </div>
         </Card>
       )}

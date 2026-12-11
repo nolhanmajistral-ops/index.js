@@ -108,12 +108,7 @@ export async function getClient(userId: string, id: string): Promise<ClientView 
   return c ? toClientView(c) : null;
 }
 
-export async function listClients(
-  userId: string,
-  opts: { q?: string; channel?: AcquisitionChannel; page?: number; pageSize?: number } = {},
-) {
-  const page = Math.max(1, opts.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, opts.pageSize ?? 25));
+function clientWhere(userId: string, opts: { q?: string; channel?: AcquisitionChannel }): Prisma.ClientWhereInput {
   const where: Prisma.ClientWhereInput = { userId, mergedIntoId: null };
   if (opts.channel) where.acquisitionChannel = opts.channel;
   if (opts.q && opts.q.trim()) {
@@ -125,6 +120,21 @@ export async function listClients(
       ...(h.phoneHash ? [{ phoneHash: h.phoneHash }] : []),
     ];
   }
+  return where;
+}
+
+/** Tous les clients correspondant à la recherche (données minimales, sans contact) : catégories et tri faits en mémoire. */
+export function listClientRows(userId: string, opts: { q?: string; channel?: AcquisitionChannel } = {}) {
+  return prisma.client.findMany({ where: clientWhere(userId, opts), select: { id: true, displayName: true, acquisitionChannel: true, source: true }, take: 5000 });
+}
+
+export async function listClients(
+  userId: string,
+  opts: { q?: string; channel?: AcquisitionChannel; page?: number; pageSize?: number } = {},
+) {
+  const page = Math.max(1, opts.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, opts.pageSize ?? 25));
+  const where = clientWhere(userId, opts);
   const [rows, total] = await Promise.all([
     prisma.client.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
     prisma.client.count({ where }),

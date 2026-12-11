@@ -119,7 +119,7 @@ export function deterministicAnswer(q: string, s: BusinessSnapshot, anomalies: A
     case "brief": {
       const items: string[] = [];
       if (free.length) items.push(`**Créneaux à remplir** : aucun rendez-vous ${free.slice(0, 3).join(", ")}. Poste une story « dernières places » avec 2 horaires précis.`);
-      if (s.clients.overdue.length) items.push(`**Relances** : ${s.clients.overdue.length} client(s) régulier(s) ont dépassé leur rythme habituel. Envoie-leur un message (Clients → À relancer, bouton WhatsApp).`);
+      if (s.clients.overdue.length) items.push(`**Relances** : ${s.clients.overdue.length} client(s) régulier(s) ne sont pas revenus depuis 5 semaines ou plus. Envoie-leur un message (Clients → À relancer, bouton WhatsApp).`);
       if (s.content.publishedWeek === 0) items.push(`**Contenu** : rien publié cette semaine. Idée du jour : ${ideasBlock(1).replace(/^1\. /, "")}`);
       else if (s.content.bestFormat) items.push(`**Contenu** : ton format qui marche le mieux est ${CONTENT_TYPE_LABEL[s.content.bestFormat.type]} (score moyen ${Math.round(s.content.bestFormat.avgOverall ?? 0)}/100). Refais-en un aujourd'hui.`);
       // Pas de doublon : la priorité du système n'est ajoutée que si elle ne répète pas un point déjà listé.
@@ -182,7 +182,7 @@ export function deterministicAnswer(q: string, s: BusinessSnapshot, anomalies: A
       if (!s.dataQuality.hasAppointments) return done(`${INSUFFICIENT} Aucun rendez-vous enregistré.`, {}, true);
       const channels = Object.entries(s.revenue.byChannelMonth).filter(([k]) => k !== "UNKNOWN").sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${CHANNEL_LABEL[k]} (${chf(v)})`);
       return done(
-        `Nouveaux clients : ${s.clients.week.newClients} cette semaine, ${s.clients.month.newClients} ce mois. Récurrence : ${s.clients.allTime.recurrenceRate === null ? "—" : `${Math.round(s.clients.allTime.recurrenceRate * 100)} %`} (${s.clients.allTime.recurringClients} client(s) venu(s) au moins 2 fois sur ${s.clients.allTime.clientsWithVisit}, tout l'historique).\n${channels.length ? `Canaux qui rapportent le plus : ${channels.join(", ")}.` : "Canaux d'acquisition encore inconnus pour la plupart des clients."}\n\nActions : ${s.clients.overdue.length ? `relancer ${s.clients.overdue.length} client(s) en retard, ` : ""}publier un contenu avec CTA Planity, et demander « Comment nous as-tu trouvé ? » à chaque nouveau client.`,
+        `Nouveaux clients : ${s.clients.week.newClients} cette semaine, ${s.clients.month.newClients} ce mois. Taux de retour : ${s.clients.allTime.recurrenceRate === null ? "—" : `${Math.round(s.clients.allTime.recurrenceRate * 100)} %`} (${s.clients.allTime.recurringClients} client(s) revenu(s) une 2e fois sur ${s.clients.allTime.clientsWithVisit}, tout l'historique).\n${channels.length ? `Canaux qui rapportent le plus : ${channels.join(", ")}.` : "Canaux d'acquisition encore inconnus pour la plupart des clients."}\n\nActions : ${s.clients.overdue.length ? `relancer ${s.clients.overdue.length} client(s) en retard, ` : ""}publier un contenu avec CTA Planity, et demander « Comment nous as-tu trouvé ? » à chaque nouveau client.`,
         { nouveauxSemaine: s.clients.week.newClients, nouveauxMois: s.clients.month.newClients, clientsEnRetard: s.clients.overdue.length },
       );
     }
@@ -220,7 +220,7 @@ export function deterministicAnswer(q: string, s: BusinessSnapshot, anomalies: A
     case "retention": {
       const freq = s.clients.allTime.avgFrequencyDays;
       return done(
-        `${freq ? `Tes clients reviennent en moyenne tous les ${Math.round(freq)} jours.` : "Fréquence de retour encore inconnue (il faut au moins 2 visites par client dans le Planning)."} ${s.clients.overdue.length} client(s) régulier(s) ont dépassé leur rythme habituel.\n\nCe qui marche dans la niche :\n1. Proposer le prochain rendez-vous avant qu'il parte (« Je te mets dans 3 semaines, même heure ? »).\n2. Relance personnalisée quand il dépasse son rythme : « Salut [prénom], ça fait 5 semaines, ton dégradé doit commencer à pousser 😄 J'ai de la place [jour heure] ou [jour heure], je te bloque lequel ? »\n3. Noter dans sa fiche le sabot et ses préférences pour refaire exactement la même coupe.\n\n**Action du jour :** envoie la relance à tes clients en retard (bouton WhatsApp dans Clients).`,
+        `${freq ? `Tes clients reviennent en moyenne tous les ${Math.round(freq)} jours.` : "Fréquence de retour encore inconnue (il faut au moins 2 visites par client dans le Planning)."} ${s.clients.overdue.length} client(s) régulier(s) ne sont pas revenus depuis 5 semaines ou plus.\n\nCe qui marche dans la niche :\n1. Proposer le prochain rendez-vous avant qu'il parte (« Je te mets dans 3 semaines, même heure ? »).\n2. Relance personnalisée quand il dépasse son rythme : « Salut [prénom], ça fait 5 semaines, ton dégradé doit commencer à pousser 😄 J'ai de la place [jour heure] ou [jour heure], je te bloque lequel ? »\n3. Noter dans sa fiche le sabot et ses préférences pour refaire exactement la même coupe.\n\n**Action du jour :** envoie la relance à tes clients en retard (bouton WhatsApp dans Clients).`,
         { frequenceJours: freq ? Math.round(freq) : null, clientsEnRetard: s.clients.overdue.length },
       );
     }

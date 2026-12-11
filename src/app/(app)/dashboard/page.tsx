@@ -163,7 +163,7 @@ export default async function DashboardPage() {
           <div className="grid grid-cols-2 gap-5 md:grid-cols-4">
             <Stat label="RDV semaine" value={formatNumber(s.revenue.servicesWeek)} hint={`${s.planity.upcoming} à venir`} />
             <Stat label="Nouveaux clients" value={formatNumber(s.clients.week.newClients)} hint={`${s.clients.month.newClients} ce mois`} />
-            <Stat label="Récurrence" value={formatPercent(s.clients.allTime.recurrenceRate)} hint={s.clients.allTime.since ? `depuis ${formatMonthYear(s.clients.allTime.since)}` : "tout l'historique"} />
+            <Stat label="Taux de retour" value={formatPercent(s.clients.allTime.recurrenceRate)} hint={s.clients.allTime.since ? `depuis ${formatMonthYear(s.clients.allTime.since)}` : "tout l'historique"} />
             <Stat label="À relancer" value={formatNumber(s.clients.overdue.length)} hint="réguliers en retard" />
           </div>
         )}

@@ -55,7 +55,7 @@ export function buildAiContext(s: BusinessSnapshot, anomalies: Anomaly[], x: AiC
         depuis: s.clients.allTime.since ? s.clients.allTime.since.toISOString().slice(0, 10) : null,
         clientsVenus: s.clients.allTime.clientsWithVisit,
         clientsVenus2FoisOuPlus: s.clients.allTime.recurringClients,
-        recurrencePct: pct(s.clients.allTime.recurrenceRate),
+        tauxDeRetourPct: pct(s.clients.allTime.recurrenceRate),
         frequenceMoyenneJours: s.clients.allTime.avgFrequencyDays === null ? null : Math.round(s.clients.allTime.avgFrequencyDays),
       },
       actifs60j: s.clients.month.activeClients,

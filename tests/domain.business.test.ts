@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { averageTicketCents, growth, serviceMix, summarizeRevenue } from "@/domain/revenue/metrics";
 import { classifyManualRevenue } from "@/domain/revenue/ledger";
-import { clientAggregates, clientLoyalty, computeClientStats, overdueClients } from "@/domain/clients/metrics";
+import { byLastVisitDesc, clientAggregates, clientLoyalty, clientVisitSummaries, computeClientStats, overdueClients } from "@/domain/clients/metrics";
 import { summarizeLeads } from "@/domain/clients/leads";
 import { computeGoalProgress } from "@/domain/goals/progress";
 import { attributionFromDeclaration, attributionFromManualChannel } from "@/domain/attribution/declared";
@@ -97,6 +97,32 @@ describe("clients", () => {
     expect(l.recurrenceRate).toBeCloseTo(2 / 3);
     expect(l.since?.toISOString()).toBe("2026-06-01T08:00:00.000Z");
     expect(l.avgFrequencyDays).toBeCloseTo(29); // c1 : 21 et 38 j ; c3 : 28 j
+  });
+  it("catégories : nouveaux (1 visite), réguliers (2+), à relancer (2+ visites, 5 semaines sans venir, rien de réservé)", () => {
+    const cats = withAppointments([
+      appt("n1", "2026-09-10T08:00:00Z"), // nouveau
+      appt("r1", "2026-09-01T08:00:00Z"), appt("r1", "2026-09-25T08:00:00Z"), // régulier récent
+      appt("o1", "2026-07-01T08:00:00Z"), appt("o1", "2026-08-20T08:00:00Z"), // régulier, 43 j sans venir → à relancer
+      appt("b1", "2026-07-01T08:00:00Z"), appt("b1", "2026-08-20T08:00:00Z"), appt("b1", "2026-10-08T08:00:00Z", "Coupe", 4000, "BOOKED"), // a réservé : pas à relancer
+      appt("x1", "2026-08-01T08:00:00Z", "Coupe", 4000, "CANCELLED"), // jamais venu
+    ]);
+    const m = clientVisitSummaries(cats.appointments, NOW);
+    expect(m.get("n1")).toMatchObject({ visits: 1, category: "NEW", toRelance: false });
+    expect(m.get("n1")!.firstVisit!.toISOString()).toBe("2026-09-10T08:00:00.000Z");
+    expect(m.get("r1")).toMatchObject({ visits: 2, category: "REGULAR", toRelance: false });
+    expect(m.get("o1")).toMatchObject({ visits: 2, category: "REGULAR", toRelance: true, daysSince: 43 });
+    expect(m.get("b1")).toMatchObject({ category: "REGULAR", toRelance: false });
+    expect(m.has("x1")).toBe(false);
+    // Même liste que partout ailleurs (Missions, Coach, Aujourd'hui).
+    expect(overdueClients(cats.appointments, NOW).map((o) => o.clientId)).toEqual(["o1"]);
+  });
+  it("tri par défaut : dernière visite la plus récente, jamais venus à la fin", () => {
+    const list = [
+      { name: "Ana", lastVisit: new Date("2026-09-01") },
+      { name: "Zoé", lastVisit: null },
+      { name: "Bob", lastVisit: new Date("2026-09-30") },
+    ].sort(byLastVisitDesc);
+    expect(list.map((c) => c.name)).toEqual(["Bob", "Ana", "Zoé"]);
   });
   it("prospects : même définition partout (ouverts = nouveau, contacté, réservé ; à relancer = nouveau depuis > 24 h)", () => {
     const leads = [

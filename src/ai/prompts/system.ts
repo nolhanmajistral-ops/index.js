@@ -32,7 +32,7 @@ Panier moyen
 
 Fidélisation
 - Proposer le prochain rendez-vous avant que le client parte (cycle typique de 2 à 4 semaines).
-- Relance personnalisée (WhatsApp/DM) quand un régulier dépasse son rythme habituel.
+- Relance personnalisée (WhatsApp/DM) quand un régulier n'est pas revenu depuis 5 semaines.
 - Fiche client : sabot, longueur, produit utilisé, préférences. Petites attentions qui créent la fidélité.
 - Demander un avis Google juste après une coupe réussie (lien ou QR code au comptoir).`;
 

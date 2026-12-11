@@ -11,8 +11,8 @@ import { DAY_MS, inPeriod, type Period } from "@/lib/dates";
  *  - Client actif : au moins une visite dans les 60 derniers jours.
  *  - Client récurrent : au moins 2 visites réalisées.
  *  - Taux de récurrence (période) : part des clients venus dans la période qui ne sont pas nouveaux.
- *  - Récurrence (tout l'historique) : clients venus au moins 2 fois / clients venus au moins une fois,
- *    sur tout l'historique chargé (imports Planity compris). C'est le chiffre affiché partout comme « Récurrence ».
+ *  - Taux de retour (tout l'historique) : clients revenus une 2e fois / clients venus une 1re fois,
+ *    sur tout l'historique chargé (imports Planity compris). Affiché partout comme « Taux de retour ».
  *  - Fréquence : intervalle moyen (jours) entre deux visites des clients récurrents.
  *  - CA / client (période) : CA confirmé de la période / clients servis dans la période.
  */
@@ -158,18 +158,66 @@ export function revenueByChannel(clients: ClientRow[], attributions: Attribution
   return out;
 }
 
-/** Clients récurrents en retard sur leur fréquence habituelle (candidats à une relance). */
-export function overdueClients(appts: AppointmentRow[], now: Date, minFactor = 1.5, minDays = 35) {
-  const out: { clientId: string; daysSince: number; usualInterval: number }[] = [];
+/** Seuil « À relancer » : pas venu depuis 5 semaines. */
+export const RELANCE_AFTER_DAYS = 35;
+
+/**
+ * À relancer (définition unique, utilisée par Clients, Missions, Coach et Aujourd'hui) :
+ * déjà venu au moins 2 fois, dernière visite il y a 5 semaines ou plus, et aucun rendez-vous réservé à venir.
+ */
+export function overdueClients(appts: AppointmentRow[], now: Date, minDays = RELANCE_AFTER_DAYS) {
+  const out: { clientId: string; daysSince: number; usualInterval: number; visits: number }[] = [];
+  const booked = new Set(appts.filter((a) => a.clientId && a.status === "BOOKED" && a.startsAt.getTime() > now.getTime()).map((a) => a.clientId as string));
   for (const [clientId, visits] of visitsByClient(appts)) {
     const past = visits.filter((v) => v.startsAt.getTime() <= now.getTime());
-    if (past.length < 2) continue;
-    const futureBooked = appts.some((a) => a.clientId === clientId && a.status === "BOOKED" && a.startsAt.getTime() > now.getTime());
-    if (futureBooked) continue;
+    if (past.length < 2 || booked.has(clientId)) continue;
     const intervals = past.slice(1).map((v, i) => (v.startsAt.getTime() - past[i]!.startsAt.getTime()) / DAY_MS);
     const usual = intervals.reduce((s, x) => s + x, 0) / intervals.length;
     const daysSince = (now.getTime() - past.at(-1)!.startsAt.getTime()) / DAY_MS;
-    if (daysSince >= Math.max(minDays, usual * minFactor)) out.push({ clientId, daysSince: Math.round(daysSince), usualInterval: Math.round(usual) });
+    if (daysSince >= minDays) out.push({ clientId, daysSince: Math.round(daysSince), usualInterval: Math.round(usual), visits: past.length });
   }
   return out.sort((a, b) => b.daysSince - a.daysSince);
+}
+
+export type ClientCategory = "NEW" | "REGULAR" | "NO_VISIT";
+
+export interface ClientVisitSummary {
+  visits: number;
+  firstVisit: Date | null;
+  lastVisit: Date | null;
+  category: ClientCategory;
+  /** Réguliers à relancer (voir overdueClients). */
+  toRelance: boolean;
+  daysSince: number | null;
+}
+
+/**
+ * Catégories de la page Clients, sur tout l'historique :
+ *  - Nouveaux : 1 visite réalisée ;
+ *  - Réguliers : 2 visites ou plus ;
+ *  - À relancer : réguliers concernés par overdueClients (même liste qu'ailleurs).
+ */
+export function clientVisitSummaries(appts: AppointmentRow[], now: Date): Map<string, ClientVisitSummary> {
+  const overdue = new Set(overdueClients(appts, now).map((o) => o.clientId));
+  const out = new Map<string, ClientVisitSummary>();
+  for (const [clientId, visits] of visitsByClient(appts.filter((a) => a.startsAt.getTime() <= now.getTime()))) {
+    const last = visits.at(-1)!.startsAt;
+    out.set(clientId, {
+      visits: visits.length,
+      firstVisit: visits[0]!.startsAt,
+      lastVisit: last,
+      category: visits.length >= 2 ? "REGULAR" : "NEW",
+      toRelance: overdue.has(clientId),
+      daysSince: Math.round((now.getTime() - last.getTime()) / DAY_MS),
+    });
+  }
+  return out;
+}
+
+/** Tri par défaut : dernière visite la plus récente d'abord ; clients jamais venus à la fin. */
+export function byLastVisitDesc(a: { lastVisit: Date | null; name: string }, b: { lastVisit: Date | null; name: string }): number {
+  if (a.lastVisit && b.lastVisit) return b.lastVisit.getTime() - a.lastVisit.getTime() || a.name.localeCompare(b.name, "fr");
+  if (a.lastVisit) return -1;
+  if (b.lastVisit) return 1;
+  return a.name.localeCompare(b.name, "fr");
 }
