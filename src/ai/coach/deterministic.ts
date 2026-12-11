@@ -185,7 +185,7 @@ export function deterministicAnswer(q: string, s: BusinessSnapshot, anomalies: A
     }
     case "trends":
       return done(
-        `Pour les tendances du moment (coupes, sons, formats qui explosent cette semaine), il faut la recherche web : elle est active quand l'IA est connectée (clé Anthropic). Je ne vais pas t'inventer une tendance.\n\nCe qui marche de façon durable dans la niche barber (bonnes pratiques) :\n${ideasBlock(3)}\n\nCoupes souvent demandées ces derniers temps, à vérifier avant d'en parler : low taper, burst fade, crop texturé, mullet moderne.`,
+        `Pour les tendances du moment (coupes, sons, formats qui explosent cette semaine), il faut la recherche web : elle est active quand l'IA Claude est connectée (clé Anthropic). Je ne vais pas t'inventer une tendance.\n\nCe qui marche de façon durable dans la niche barber (bonnes pratiques) :\n${ideasBlock(3)}\n\nCoupes souvent demandées ces derniers temps, à vérifier avant d'en parler : low taper, burst fade, crop texturé, mullet moderne.`,
         {},
       );
     case "noshow": {

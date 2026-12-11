@@ -29,7 +29,7 @@ export async function askCoach(userId: string, question: string, history: AIMess
   const base = deterministicAnswer(question, snapshot, anomalies, nba.primary);
   await audit(userId, "ai.coach.asked", { metadata: { intent: base.intent } });
   const provider = getAIProvider();
-  if (!provider.isConfigured()) return { ...base, mode: "deterministic", notice: "Mode sans IA : ajoute ta clé Anthropic pour des réponses d'expert." };
+  if (!provider.isConfigured()) return { ...base, mode: "deterministic", notice: "Mode sans IA : ajoute ta clé IA (Groq ou Anthropic) pour des réponses d'expert." };
 
   const [memories, recs, experiments, profile] = await Promise.all([MemoryEngine.summaryForContext(userId), listRecommendations(userId, 10), listExperiments(userId), getProfile(userId)]);
   const context = buildAiContext(snapshot, anomalies, {

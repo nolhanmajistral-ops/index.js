@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { onboard, register, uniqueEmail } from "./helpers";
 
-/** Coach IA, Studio contenu et relances : fonctionne avec ou sans clé Anthropic (mode sans IA en CI). */
+/** Coach IA, Studio contenu et relances : fonctionne avec ou sans clé IA (mode sans IA en CI). */
 test("brief du jour, coach, Studio contenu et relances", async ({ page }) => {
   await register(page, uniqueEmail("studio"));
   await onboard(page, { demo: true });

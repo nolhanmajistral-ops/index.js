@@ -4,6 +4,7 @@ export const NAV_ITEMS = [
   { href: "/studio", label: "Studio", icon: "Wand2" },
   { href: "/clients", label: "Clients", icon: "Users" },
   { href: "/planning", label: "Planning", icon: "CalendarCheck" },
+  { href: "/planity", label: "Planity", icon: "Upload" },
   { href: "/revenue", label: "CA", icon: "Wallet" },
   { href: "/social", label: "Réseaux", icon: "Radio" },
   { href: "/missions", label: "Missions", icon: "Target" },

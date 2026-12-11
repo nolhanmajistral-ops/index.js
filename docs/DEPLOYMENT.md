@@ -33,10 +33,11 @@ Développement : `npm run dev`.
 | `ALLOW_REGISTRATION` | Autoriser les inscriptions | Non (défaut `true`) | `false` : seul le premier compte (base vide) peut être créé, puis les inscriptions sont fermées |
 | `LOG_LEVEL` | Verbosité | Non (`info`) | `debug`/`info`/`warn`/`error` |
 | `IMPORT_MAX_FILE_MB` | Taille max d'import | Non (`5`) | — |
-| `AI_PROVIDER` | `none` ou `anthropic` | Non (`none`) | — |
+| `AI_PROVIDER` | `none`, `groq` (gratuit) ou `anthropic` | Non (`none` ; Blueprint : `groq`) | — |
+| `GROQ_API_KEY` | Clé Groq | Si `groq` | console.groq.com → API Keys |
 | `ANTHROPIC_API_KEY` | Clé Claude | Si `anthropic` | console.anthropic.com → API Keys |
-| `AI_MODEL` | Modèle Claude | Non (`claude-opus-5-5`) | — |
-| `AI_WEB_SEARCH` | Recherche web du coach et du Studio | Non (`true`) | `false` pour la couper |
+| `AI_MODEL` | Modèle du fournisseur | Non (`openai/gpt-oss-120b` pour groq, `claude-opus-5-5` pour anthropic) | — |
+| `AI_WEB_SEARCH` | Recherche web du coach et du Studio (Anthropic uniquement) | Non (`true`) | `false` pour la couper |
 | `INSTAGRAM_APP_ID` / `_SECRET` / `_REDIRECT_URI` | OAuth Instagram | Non | `docs/INSTAGRAM.md` |
 | `TIKTOK_CLIENT_KEY` / `_SECRET` / `_REDIRECT_URI` | OAuth TikTok | Non | `docs/TIKTOK.md` |
 | `SEED_DEMO_EMAIL` / `SEED_DEMO_PASSWORD` | Compte du seed DEMO | Pour `db:seed` | Mot de passe ≥ 10 caractères de ton choix |
@@ -46,7 +47,7 @@ Développement : `npm run dev`.
 ### Option recommandée — Render (Blueprint) + Neon
 1. **Base de données (Neon, gratuit, sans expiration)** : neon.com → créer un projet, région **AWS Europe Central 1 (Frankfurt)** → **Connect** → copier l'adresse `postgresql://…`. La base gratuite de Render expire au bout de 30 jours : elle n'est plus utilisée.
 2. **Site** : Render → **New → Blueprint** → choisir le dépôt → **Apply**, puis coller l'adresse Neon dans `DATABASE_URL` (nolhan-os → **Environment**). `AUTH_SECRET` et `ENCRYPTION_KEY` sont générés par Render (copier `ENCRYPTION_KEY` dans un gestionnaire de mots de passe), `APP_URL` est déduite de l'adresse Render (`RENDER_EXTERNAL_URL`), les migrations s'appliquent au démarrage. Une adresse Neon « pooled » (`-pooler.`) est automatiquement remplacée par la connexion directe (requise par les migrations Prisma).
-3. **IA (optionnel)** : console.anthropic.com → créer une clé API, puis la coller dans `ANTHROPIC_API_KEY` (nolhan-os → **Environment**). Sans clé, le coach et le Studio fonctionnent en mode sans IA.
+3. **IA (optionnel)** : gratuit avec Groq (valeur du Blueprint) : console.groq.com → **API Keys** → créer une clé, puis la coller dans `GROQ_API_KEY` (nolhan-os → **Environment**). Limites : 30 requêtes/min, 1 000/jour, pas de recherche web (voir `docs/AI.md`). Pour Claude (payant, avec recherche web) : `AI_PROVIDER=anthropic`, `AI_MODEL=claude-opus-5-5` et `ANTHROPIC_API_KEY`. Sans clé, le coach et le Studio fonctionnent en mode sans IA.
 4. **Compte** : avec `ALLOW_REGISTRATION=false` (valeur du Blueprint), seul le **premier** compte peut être créé sur une base vide ; les inscriptions se referment ensuite d'elles-mêmes.
 
 Plan gratuit Render : le site se met en veille après ~15 min sans visite (premier chargement ~1 min). L'offre Starter supprime la mise en veille.
