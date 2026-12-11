@@ -7,9 +7,10 @@ import { clientOptions } from "@/repositories/clients";
 import { PageHeader, Card, SectionTitle } from "@/components/ui/card";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { Stat } from "@/components/ui/stat";
-import { formatCHF } from "@/lib/money";
+import { formatCHF, formatPercent } from "@/lib/money";
 import { APPOINTMENT_STATUS_LABEL } from "@/lib/labels";
 import { addUnits, fromLocalInput, localDateKey, periodOf } from "@/lib/dates";
+import { cancellationRate, dedupeSameSlot } from "@/domain/planning/agenda";
 import { AppointmentForm } from "./appointment-form";
 import { AppointmentActions } from "./appointment-actions";
 
@@ -31,7 +32,10 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
   const now = new Date();
   const ref = (sp.week && fromLocalInput(sp.week)) || now;
   const week = periodOf("week", ref);
-  const [appts, services, clients] = await Promise.all([listWeekAppointments(user.id, week.start, week.end), listServices(user.id, { activeOnly: true }), clientOptions(user.id)]);
+  const [allAppts, services, clients] = await Promise.all([listWeekAppointments(user.id, week.start, week.end), listServices(user.id, { activeOnly: true }), clientOptions(user.id)]);
+  // Doublons à l'affichage : même client à la même minute ⇒ une seule carte (rien n'est supprimé en base).
+  const { items: appts, hidden: duplicatesHidden } = dedupeSameSlot(allAppts);
+  const rate = cancellationRate(appts);
 
   // Annulés : masqués par défaut (toujours comptés dans les stats), affichables via ?annules=1.
   const showCancelled = sp.annules === "1";
@@ -79,12 +83,14 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
         <span className="font-display text-lg">Semaine du {dayLabel(week.start)}</span>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
         <Card><Stat label="Réalisés" value={done.length} /></Card>
         <Card><Stat label="Réservés" value={booked.length} /></Card>
         <Card><Stat label="CA réalisé" value={formatCHF(done.reduce((s, a) => s + a.priceCents, 0))} /></Card>
         <Card><Stat label="Annulés / absents" value={appts.length - done.length - booked.length} /></Card>
+        <Card><Stat label="Taux d'annulation" value={formatPercent(rate.rate)} hint={`${rate.cancelled} annulé${rate.cancelled > 1 ? "s" : ""} sur ${rate.total}`} /></Card>
       </div>
+      {duplicatesHidden ? <p className="mt-2 text-xs text-mute">{duplicatesHidden} doublon{duplicatesHidden > 1 ? "s" : ""} masqué{duplicatesHidden > 1 ? "s" : ""} (même client, même heure) : une seule carte affichée, rien n&apos;est supprimé.</p> : null}
 
       <SectionTitle
         action={

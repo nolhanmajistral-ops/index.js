@@ -42,6 +42,7 @@ export async function addAppointmentAction(_p: ActionState, fd: FormData): Promi
 export async function statusAction(id: string, status: "BOOKED" | "COMPLETED" | "CANCELLED" | "NO_SHOW") {
   await guarded("planning.status", async (userId) => ({ ok: Boolean(await setAppointmentStatus(userId, z.string().max(40).parse(id), z.enum(["BOOKED", "COMPLETED", "CANCELLED", "NO_SHOW"]).parse(status))) }));
   revalidatePath("/planning");
+  revalidatePath("/dashboard");
 }
 
 export async function deleteAppointmentAction(id: string) {

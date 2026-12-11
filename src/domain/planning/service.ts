@@ -6,6 +6,8 @@ import { appointmentGeneratesRevenue } from "@/domain/revenue/ledger";
 import { recordManualAppointment } from "@/domain/revenue/service";
 import { createClientWithAttribution } from "@/domain/clients/service";
 import { audit } from "@/repositories/audit";
+import { revenueRowSelect } from "@/repositories/revenues";
+import { summarizeRevenue } from "@/domain/revenue/metrics";
 
 export interface PlanningInput {
   clientId?: string;
@@ -88,11 +90,28 @@ export async function setAppointmentStatus(userId: string, id: string, status: A
   return updated;
 }
 
+/** Rendez-vous d'une période (semaine du Planning, journée de l'agenda), avec le client et la durée de la prestation. */
 export function listWeekAppointments(userId: string, from: Date, to: Date) {
   return prisma.appointment.findMany({
     where: { userId, startsAt: { gte: from, lt: to } },
     orderBy: { startsAt: "asc" },
     take: 500,
-    include: { client: { select: { id: true, displayName: true } } },
+    include: { client: { select: { id: true, displayName: true } }, service: { select: { durationMinutes: true } } },
   });
+}
+
+/** Réservés dont l'heure est passée (carte « À confirmer »), les plus anciens d'abord. */
+export async function listToConfirm(userId: string, now: Date, take = 30) {
+  const where = { userId, status: "BOOKED" as const, startsAt: { lte: now } };
+  const [items, total] = await Promise.all([
+    prisma.appointment.findMany({ where, orderBy: { startsAt: "asc" }, take, include: { client: { select: { id: true, displayName: true } } } }),
+    prisma.appointment.count({ where }),
+  ]);
+  return { items, total };
+}
+
+/** Encaissement d'une période : CA confirmé (mêmes règles que partout : revenus OK, dédupliqués). */
+export async function cashedIn(userId: string, from: Date, to: Date) {
+  const rows = await prisma.revenue.findMany({ where: { userId, occurredAt: { gte: from, lt: to } }, select: revenueRowSelect });
+  return summarizeRevenue(rows);
 }

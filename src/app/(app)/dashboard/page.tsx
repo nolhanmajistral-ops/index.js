@@ -11,7 +11,11 @@ import { DemoBanner } from "@/components/domain/demo-banner";
 import { Chart } from "@/components/charts";
 import { formatCHF, formatNumber, formatPercent } from "@/lib/money";
 import { CONTENT_TYPE_LABEL, GOAL_LABEL } from "@/lib/labels";
-import { formatDateFr, shortDayLabel } from "@/lib/dates";
+import { formatDateFr, inPeriod, localDateKey, periodOf, shortDayLabel } from "@/lib/dates";
+import { cashedIn, listToConfirm, listWeekAppointments } from "@/domain/planning/service";
+import { cancellationRate, dedupeSameSlot, freeGaps, localMinuteOfDay, nextAppointment } from "@/domain/planning/agenda";
+import { TodayAgenda } from "@/components/domain/today-agenda";
+import { ToConfirmCard } from "@/components/domain/to-confirm";
 
 export const metadata = { title: "Aujourd'hui" };
 
@@ -27,6 +31,26 @@ export default async function DashboardPage() {
   const ring = mainGoal && mainGoal.actual !== null && mainGoal.progress !== null
     ? { progress: mainGoal.progress, label: "objectif", detail: `${GOAL_LABEL[mainGoal.metric]?.label ?? "Objectif"} : ${fmtGoal(mainGoal.actual)} sur ${fmtGoal(mainGoal.target)}` }
     : null;
+  // ── Agenda du jour, À confirmer, taux d'annulation de la semaine ──
+  const today = periodOf("day", s.now);
+  const week = periodOf("week", s.now);
+  const [weekAppts, toConfirm, cash] = await Promise.all([listWeekAppointments(user.id, week.start, week.end), listToConfirm(user.id, s.now, 8), cashedIn(user.id, today.start, today.end)]);
+  const timeFmt = new Intl.DateTimeFormat("fr-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" });
+  const dayTimeFmt = new Intl.DateTimeFormat("fr-CH", { timeZone: "Europe/Zurich", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const todayAppts = dedupeSameSlot(weekAppts.filter((a) => inPeriod(a.startsAt, today))).items
+    .filter((a) => a.status !== "CANCELLED")
+    .map((a) => ({ ...a, durationMinutes: a.service?.durationMinutes ?? null }));
+  const next = nextAppointment(todayAppts, s.now);
+  const agendaRows = todayAppts.map((a) => ({ id: a.id, time: timeFmt.format(a.startsAt), client: a.client ? { id: a.client.id, name: a.client.displayName } : null, serviceName: a.serviceName, priceCents: a.priceCents, status: a.status }));
+  const gaps = freeGaps(todayAppts, { fromMinute: localMinuteOfDay(s.now) });
+  const toConfirmDedup = dedupeSameSlot(toConfirm.items);
+  const todayKey = localDateKey(s.now);
+  const toConfirmItems = toConfirmDedup.items.map((a) => ({
+    id: a.id,
+    when: localDateKey(a.startsAt) === todayKey ? timeFmt.format(a.startsAt) : dayTimeFmt.format(a.startsAt),
+    client: a.client ? { id: a.client.id, name: a.client.displayName } : null,
+    serviceName: a.serviceName,
+  }));
   const growthIg = s.social.instagram;
   const growthTt = s.social.tiktok;
 
@@ -35,6 +59,13 @@ export default async function DashboardPage() {
       <h1 className="font-display text-5xl leading-none tracking-tight md:text-6xl">Bonjour <em className="text-gold">{firstName}.</em></h1>
       <p className="mt-2 mb-8 text-sm text-mute">{new Intl.DateTimeFormat("fr-CH", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Zurich" }).format(s.now)} · Lausanne</p>
       {s.dataQuality.demoData ? <DemoBanner /> : null}
+
+      <TodayAgenda rows={agendaRows} nextId={next?.id ?? null} gaps={gaps} cashedCents={cash.totalCents} doneCount={todayAppts.filter((a) => a.status === "COMPLETED").length} weekRate={cancellationRate(weekAppts)} />
+      {toConfirm.total ? (
+        <div className="mb-6">
+          <ToConfirmCard items={toConfirmItems} total={Math.max(toConfirmItems.length, toConfirm.total - toConfirmDedup.hidden)} />
+        </div>
+      ) : null}
 
       <NextMoveCard move={nba.primary} recommendationId={recommendation?.id} status={recommendation?.status} ring={ring} />
       <div className="mt-3 flex flex-wrap gap-2">
